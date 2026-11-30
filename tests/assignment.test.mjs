@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import { Aim, Round, SIDE, TARGETS, cellBounds, score } from '../dist/engine.mjs';
 import { gameServer } from '../server/http.mjs';
 
@@ -29,8 +30,8 @@ for (const factor of [1.2,1.6,1.8]) {
 test('assignment audio windows track fast target changes and pending score bounds contain all outcomes', () => {
   const round = new Round(true,0,{mode:'voice'},() => 7);
   const take = (cell,time) => round.commitVoice(cell,null,'mouse',false,time);
-  const first=take(0,1000), second=take(0,1300), wrongCell=take(1,59910), last=take(0,59990);
-  assert.deepEqual(round.attempts.map(a=>[a.clipStartMs,a.clipEndMs]),[[0,1000],[1000,1300],[1300,59910],[59910,59990]]);
+  const first=take(0,1000), second=take(0,1300), wrongCell=take(1,59000), last=take(0,59990);
+  assert.deepEqual(round.attempts.map(a=>[a.clipStartMs,a.clipEndMs]),[[0,1400],[1400,1700],[1700,59400],[59400,60000]]);
   assert.equal(round.errors,1);
   assert.deepEqual(round.rateBounds(60000),{low:0,high:score(3,1,60000,12250),unknown:3});
   const seven={symbol:'7',audioActive:true,hasSpokenDigit:true};
@@ -41,17 +42,23 @@ test('assignment audio windows track fast target changes and pending score bound
   assert.deepEqual([round.correct,round.errors,round.pending],[2,2,0]);
   assert.deepEqual(round.rateBounds(60000),{low:0,high:0,unknown:0});
   assert.equal(take(0,60000),null);
-  assert.equal(round.report().audioCutDelayMs,0);
+  assert.equal(round.report().audioCutDelayMs,400);
 });
 
-test('the public grader serves browser-local recording UI and isolates private recording routes', async () => {
+test('the public grader has a fixed setup, a short guide, practice, and no recording history', async () => {
   const forbidden = () => assert.fail('Private backend must not be reached');
-  const app=gameServer(forbidden,forbidden,forbidden,{'/index.html':{type:'text/html',data:'<body data-phase="practice">'}});
+  const data=readFileSync(new URL('../dist/index.html',import.meta.url),'utf8');
+  const app=gameServer(forbidden,forbidden,forbidden,{'/index.html':{type:'text/html',data}});
   for (const path of ['/api/recordings','/api/recordings/example/audio.wav','/mcp']) {
     assert.equal((await app.fetch(new Request('https://example.com'+path),{PUBLIC_GAME:'1',BUCKET:{}})).status,404);
   }
   const markup=await (await app.fetch(new Request('https://example.com/'),{PUBLIC_GAME:'1'})).text();
-  assert.match(markup,/data-recordings="device"/);
+  assert.match(markup,/<title>GridSpeak/);
+  assert.match(markup,/Start 60s practice/);
+  assert.match(markup,/Start scored run/);
+  assert.match(markup,/Say the digit as soon as you see it/);
+  assert.match(markup,/stores the audio privately/);
+  assert.doesNotMatch(markup,/History|Experimental|Input settings|audio-tail|name="growth"/);
 });
 
 test('an absent speech decision cannot earn a joint hit', () => {

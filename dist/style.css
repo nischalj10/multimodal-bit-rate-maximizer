@@ -13,6 +13,7 @@ button, a, input { -webkit-tap-highlight-color: transparent }
 button:disabled { cursor: default }
 button:focus-visible, a:focus-visible, .field:focus-visible { outline: 3px solid #28845e; outline-offset: 3px }
 [hidden] { display: none !important }
+body[data-mode="voice"] .click-guide, body[data-mode="click"] .voice-guide { display: none }
 .sr, .symbols { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap }
 .icon { width: 18px; height: 18px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round }
 .workspace {
@@ -26,7 +27,7 @@ button:focus-visible, a:focus-visible, .field:focus-visible { outline: 3px solid
 .rail { grid-area: rail; min-width: 0; max-height: var(--usable-height); overflow: auto; overscroll-behavior: contain; scrollbar-width: thin; display: flex; flex-direction: column; gap: 9px }
 .mast { grid-area: brand; border-bottom: 1px solid var(--line) }
 .mast-inner { display: grid; padding: 5px 3px 6px; gap: 4px }
-.identity, nav, .nav-link, .arena-head, .phase, .compact-metrics, #field-feedback, .start, .card-heading, .timer, .rate, .counts dt, .segmented span, .configuration, .configuration span, .dialog-head, .data-button, .download-source { display: flex; align-items: center }
+.identity, nav, .nav-link, .arena-head, .phase, .compact-metrics, #field-feedback, .start, .card-heading, .timer, .rate, .counts dt, .configuration, .configuration span, .dialog-head, .data-button, .download-source { display: flex; align-items: center }
 .identity { gap: 9px; white-space: nowrap }
 .identity img { width: 27px; height: 27px }
 .wordmark { font-size: 24px; letter-spacing: -.065em; font-weight: 750; line-height: 1 }
@@ -96,35 +97,12 @@ aside { min-width: 0; display: grid; gap: 9px }
 .count-dot { width: 6px; height: 6px; border-radius: 50%; background: #4c8a62 }
 .count-dot.miss { background: #c76c55 }
 .counts dd { margin: 2px 0 0; font-size: 20px; font-variant-numeric: tabular-nums; letter-spacing: -.045em; line-height: 1.15 }
-fieldset { border: 0; margin: 11px 0 0; padding: 0; min-width: 0 }
-legend { color: var(--muted); font-size: 12px; padding: 0 0 5px }
-.segmented { display: flex; padding: 3px; border: 1px solid #d8ded3; border-radius: 8px; background: #ecf0e6 }
-.segmented label { position: relative; flex: 1 }
-.segmented input { position: absolute; opacity: 0; width: 1px; height: 1px }
-.segmented span { justify-content: center; gap: 7px; cursor: pointer; color: #546251; font-size: 13px; font-weight: 600; min-height: 32px; border-radius: 5px }
-.segmented input:checked + span { background: #263c2e; color: #f4f7ed }
-.segmented input:checked + span svg { color: #d6fa8e }
-.segmented input:focus-visible + span { outline: 2px solid #227754; outline-offset: 3px }
-.segmented input:disabled + span { cursor: default; opacity: .74 }
-.growth-choices span { font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums }
-.mode-choices span { font-size: 12px; white-space: nowrap }
-.voice-note { font-size: 12px; line-height: 1.4; color: var(--muted); margin-top: 7px }
 .attempt-log summary { cursor: pointer; font-size: 13px; font-weight: 650 }
 .attempt-log ol { list-style: none; padding: 0; margin: 8px 0 0; max-height: 12rem; overflow: auto }
 .attempt-log li { padding: 5px 0; border-top: 1px solid var(--line); font: 11px/1.45 var(--mono) }
 .attempt-log span { font-size: 12px; font-weight: 500 }
-#rate[data-range="true"] { font-size: clamp(17px, 2.8vw, 27px) }
-.audio-setting { display:flex; align-items:flex-start; gap:6px; margin-top:8px; font-size:12px; line-height:1.4; cursor:pointer; grid-column:1/-1 }
-.audio-setting input { margin:2px 0 0; accent-color:#315b40 }
-.audio-setting small { display:block; color:var(--muted); font-size:11px }
-#save-practice-audio { background:#334738; color:#e5f1de; border-radius:4px; padding:5px 7px; font-size:11px }
+#pending-rate { margin: 8px 0; color: var(--muted); font-size: 12px }
 .recording-status { font-size:12px; margin-top:6px; color:var(--muted) }
-.audio-label { display:grid; gap:5px; font-size:12px; font-weight:650; margin:12px 0 }
-.audio-label select { width:100%; font:inherit; padding:8px; color:var(--ink); background:#f1f4e9; border:1px solid var(--line); border-radius:5px }
-.audio-action, .recording-actions button { padding:6px 9px; border-radius:5px; background:#e7ecdf; color:var(--ink); font-size:12px }
-#clip-player { display:block; width:100%; margin:10px 0 }
-.recording-actions { display:flex; flex-wrap:wrap; align-items:center; gap:12px; margin-top:16px }
-.recording-actions a { color:#2f603b; font-size:13px; font-weight:650 }
 #delete-recording { color:#813e32; margin-left:auto }
 #clip-details, #audio-message { color:var(--muted); font-size:13px }
 .voice-bar { display: flex; align-items: center; gap: 5px; flex-wrap: wrap; margin-top: 7px; padding-top: 6px; border-top: 1px solid #3a4b3e }
@@ -167,14 +145,8 @@ dialog::backdrop { background: #111f17a1 }
 dialog p, dialog h3 { font-size: 14px; line-height: 1.5; margin: 12px 0 }
 dialog h3 { font-size: 15px; margin-top: 20px; margin-bottom: -6px }
 .formula { padding: 10px; font: 12px/1.6 var(--mono); border-radius: 5px; background: #eaf0e1 }
-dialog .dialog-small, .history-note { color: var(--muted); font-size: 13px }
+dialog .dialog-small { color: var(--muted); font-size: 13px }
 .download-source { color: #2f603b; text-underline-offset: 3px; width: fit-content }
-.history-row { display: grid; grid-template-columns: minmax(0,1fr) auto auto; align-items: center; gap: 9px; padding: 12px 0; border-top: 1px solid var(--line) }
-.history-row strong { font-size: 14px; display: block }
-.history-row small { font-size: 11px; line-height: 1.4; display: block; color: var(--muted); margin-top: 3px }
-.history-score { font: 12px var(--mono); white-space: nowrap }
-.history-row button { background: #e8eddf; border-radius: 5px; width: 30px; height: 30px; display: grid; place-items: center }
-.empty { padding: 16px 12px; background: #eef2e8; border-radius: 6px; font-size: 13px; color: var(--muted) }
 body.focused { background: var(--board) }
 body.focused .mast, body.focused aside, body.focused .axis { display: none }
 body.focused .workspace { --rail: 164px; --outer: 2px; --gap: 4px; --axis-space: 2px; --far-pad: 2px }
@@ -224,8 +196,6 @@ body.focused .compact-metrics { display: flex; order: 1; flex-basis: 100%; margi
   aside { grid-area: dash; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 6px }
   .panel { padding: 9px }
   .panel h2 { font-size: 14px }
-  .segmented span { font-size: 12px; gap: 4px }
-  .growth-choices span { font-size: 11px }
   .configuration { grid-column: 1 / -1 }
   body.focused .workspace {
     width: min(calc(100% - 4px), max(200px, calc(100dvh - var(--focus-controls,65px))));
@@ -244,13 +214,27 @@ body.focused .compact-metrics { display: flex; order: 1; flex-basis: 100%; margi
   .rate { grid-column: 1; grid-row: 3 }
   .plot { grid-column: 2; grid-row: 2/4; align-self: end }
   .counts { margin-top: 7px }
-  .controls { display: grid; grid-template-columns: 1fr 1.35fr; column-gap: 8px }
-  .controls h2 { grid-column: 1/-1 }
-  #mode-field, .voice-note { grid-column: 1/-1 }
 }
 @media (max-width: 320px) {
   .nav-link span { position: absolute; clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden }
   .arena-head { gap: 4px }
   #field-feedback { font-size: 10px }
   .finish-mark { display: none }
+}
+
+.steps { margin: 0; padding-left: 1.2rem; text-align: left; line-height: 1.45 }
+.steps li + li { margin-top: .35rem }
+.steps li::marker { color: #709339 }
+.mic-gate .steps { color: #eef4e7; font-size: 14px }
+.mic-gate .mic-notice { font-size: 11px; color: #bac9b9 }
+#gate-actions { display: flex; justify-content: center; align-items: center; gap: 10px; flex-wrap: wrap }
+.secondary-start { background: transparent; color: #eef4e7; border: 1px solid #758673; border-radius: 6px; padding: 10px; min-height: 42px }
+.help-steps { margin: 1rem 0; font-size: 15px }
+#result-start { margin: .4rem auto 0; min-height: 38px }
+.veil { overflow: auto }
+@media (max-height: 520px), (max-width: 420px) {
+  .mic-gate { gap: 5px; padding: 5px }
+  .mic-gate .gate-icon { display: none }
+  .mic-gate .steps { font-size: 12px }
+  .mic-gate p { font-size: 11px }
 }

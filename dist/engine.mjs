@@ -4,7 +4,7 @@ export const SYMBOLS = '0123456789';
 export const DURATION = 60_000;
 export const VOICE_CUT_DELAY_MS = 400;
 export const SETTLE_MS = 40;
-export const DEFAULT_GROWTH = 1.6;
+export const DEFAULT_GROWTH = 1.2;
 const word = new Uint32Array(1);
 
 export function uniformCell(count = TARGETS) {
@@ -79,7 +79,7 @@ export class Round {
     this.startedAt = new Date().toISOString();
     this.options = { ...options };
     this.voice = options.mode === 'voice';
-    this.audioCutDelayMs = this.voice && options.audioTail === true ? VOICE_CUT_DELAY_MS : 0;
+    this.audioCutDelayMs = this.voice ? VOICE_CUT_DELAY_MS : 0;
     this.N = this.voice ? TARGETS * SYMBOLS.length : TARGETS;
     this.pending = 0;
     this.ungraded = 0;

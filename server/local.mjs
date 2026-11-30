@@ -8,13 +8,13 @@ import { resolve } from 'node:path';
 const localEnv = { ...process.env, LOCAL_RECORDING_ACCESS: true, BUCKET: localRecordings(resolve('.gridpoint-recordings')) };
 
 const types = { html:'text/html', css:'text/css', js:'text/javascript', mjs:'text/javascript', svg:'image/svg+xml', zip:'application/zip' };
-const files = new Set(['index.html','style.css','game.js','engine.mjs','voice.mjs','recording-file.mjs','recording-ui.mjs','audio-worklet.js','mark.svg','gridpoint.zip']);
+const files = new Set(['index.html','style.css','game.js','engine.mjs','voice.mjs','recording-file.mjs','recording-ui.mjs','audio-worklet.js','mark.svg','gridspeak.zip']);
 const server = createServer(async (req,res) => {
   try {
     const url = new URL(req.url,'http://' + req.headers.host);
     if (url.pathname.startsWith('/api/') || url.pathname === '/mcp') {
       if (!['localhost','127.0.0.1','[::1]'].includes(url.hostname)) { res.writeHead(403).end(); return; }
-      const recordings = url.pathname === '/api/recordings' || url.pathname.startsWith('/api/recordings/');
+      const recordings = url.pathname === '/api/recordings' || url.pathname.startsWith('/api/recordings/') || url.pathname.startsWith('/api/session-audio/');
       const limit = recordings ? MAX_RECORDING_BYTES : MAX_WAV_BYTES;
       const chunks = []; let n = 0;
       for await (const b of req) { n += b.length; if (n > limit) { res.writeHead(413).end(); return; } chunks.push(b); }
@@ -24,7 +24,7 @@ const server = createServer(async (req,res) => {
       res.writeHead(result.status,Object.fromEntries(result.headers)); res.end(Buffer.from(await result.arrayBuffer()));
       return;
     }
-    const name = url.pathname === '/' ? 'index.html' : url.pathname.slice(1);
+    const name = url.pathname === '/' ? 'index.html' : url.pathname === '/gridpoint.zip' ? 'gridspeak.zip' : url.pathname.slice(1);
     if (!files.has(name)) { res.writeHead(404).end(); return; }
     const bytes = await readFile(new URL('../dist/' + name,import.meta.url));
     res.writeHead(200,{'content-type':types[name.split('.').at(-1)],'cache-control':'no-cache'}); res.end(bytes);

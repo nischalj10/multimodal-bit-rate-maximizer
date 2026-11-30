@@ -1,29 +1,25 @@
-# Gridpoint
+# GridSpeak
 
-Select the highlighted square and speak its digit to measure human input throughput. [Play the hosted game](https://science.nisch.al).
+[Play GridSpeak](https://science.nisch.al). A mouse or touchscreen and a microphone are all you need.
 
-## One scored run per grader
+## How to play
 
-1. Choose **Click + digits** and a hover growth setting. Leave **Experimental +400 ms audio tail** off. Use the same experiment settings for all three graders if comparing a single design.
-2. Choose **Enable practice mic** for brief untimed familiarization. Say the whole digit while its tile is lit, then click its square. Say “zero” for 0. Each click reveals the next target immediately.
-3. Start the 60-second run. The countdown waits for live microphone input. Record the final **bits/s**, **N**, **correct** (`Sc`) and **errors** (`Si`). Average the three graders’ final rates, one run per person.
+- Find the lime square. Say its digit as soon as you see it, then click or tap that square.
+- Choose **Start 60s practice** to learn the rhythm. Practice has its own score.
+- Choose **Start scored run** for the evaluation. Allow microphone access before the countdown. Each grader plays one scored round. Average the three final bit rates.
+
+## The design
+
+A 35 × 35 grid and ten digits give 12,250 equally likely cell–digit pairs. Each pair is sampled independently with replacement, including consecutive repeats. Speaking while aiming lets the hands and voice work at the same time. A half-cell ring shows the selection. A 40 ms hover expands the cell by 20% in each dimension while keeping adjacent centers reachable.
+
+A hit requires both the correct square and the correct digit. Speech windows end 400 ms after each click, stop at the 60-second deadline, and never reuse a sample. The next target appears immediately. Gemini receives the audio and fixed digit choices. The live score uses confirmed decisions and all elapsed playing time. Pending verdicts are marked and incorporated as they arrive.
+
+The final result reports the number of choices, correct selections, errors and bit rate. Both clocks stop at 60 seconds. The achieved rate is `log₂(N − 1) × max(correct − errors, 0) / elapsed seconds`. In the hosted game, submitted digit clips from practice and scored runs are saved privately for the game owner.
 
 ## Launch
 
-- `./run.sh` opens the hosted game. It works without an API key.
-- For **local Click + digits**, set `GEMINI_API_KEY` in your shell and run `./run.sh --local` with Node.js 20 or newer. Open the printed localhost URL and allow microphone access. Gemini grading requires an internet connection. No npm packages are required.
-- For **offline Click only**, run `./run.sh --click-only` with Python 3. On Windows with a Gemini key, run `node server/local.mjs`.
+- Run `./run.sh` to open the hosted game.
+- To run locally, set `GEMINI_API_KEY` in your shell and run `./run.sh --local` with Node.js 20 or newer. Open the printed localhost URL. Internet access is required for digit grading.
+- For offline pointer-only testing, run `./run.sh --click-only` with Python 3.
 
-## Design and scoring
-
-The 35 × 35 grid gives 1,225 spatial choices. Adding ten spoken digits yields 12,250 distinct pairs. Pointing and speaking can overlap while the player aims. Each net hit earns 13.58 bits, compared with 10.26 for click-only. An unbiased Web Crypto draw selects each pair independently with replacement.
-
-The ring is half a cell wide. After 40 ms, the cell under it grows by the chosen width and height (20%, 60% or 80%). Only the held cell expands. Its outline shows the effective boundary, and every neighboring center remains selectable.
-
-The selection log shows the intended and selected cell, expected digit, recognized digit and outcome for every click. Gemini receives each clip and the fixed response choices. A hit requires a matching cell and digit plus detectable speech. Silence and rejected input score a miss. An unavailable verdict after automatic retries is counted as a technical miss. Its original clip can be retried without replaying the run.
-
-`B = log₂(N − 1) × max(Sc − Si, 0) / t`. The clock includes idle time and stops at 60 seconds. While digit verdicts are pending, the display updates at 10 Hz with the lowest and highest possible rate. It collapses to the exact rate when the verdicts arrive. Downloads preserve click times, target draws, settings and decisions.
-
-On the public site, submitted audio goes to Gemini. Optional audio review stays in the player’s browser. Run `npm test` for the regression suite. The [assignment audit](AUDIT.md) documents the timing qualifications and hover checks.
-
-To build the standalone Cloudflare Worker and downloadable game, run `python3 server/build.py`. The Worker entry point is `dist/server/index.js`. Configure `GEMINI_API_KEY` as a Worker secret and `PUBLIC_GAME=1` for the grader deployment.
+Run `npm test` for the regression suite. Run `python3 server/build.py` to build the downloadable game and Worker. The public Worker uses the `GEMINI_API_KEY` secret, `PUBLIC_GAME=1` and a private `SESSION_AUDIO` Workers KV binding.

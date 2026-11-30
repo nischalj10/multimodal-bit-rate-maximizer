@@ -52,3 +52,44 @@ test('saved runs preserve exact WAV bytes, decisions, retries and private assist
   assert.equal((await recordingAPI(req(path,'DELETE'),env)).status,204);
   assert.equal((await recordingAPI(req(path),env)).status,404);
 });
+
+test('practice and scored audio are privately archived through the public write-only endpoint', async t => {
+  const {gameServer} = await import('../server/http.mjs');
+  const {saveRecording} = await import('../dist/recording-ui.mjs');
+  const values = new Map();
+  const env = {PUBLIC_GAME:'1',SESSION_AUDIO:{
+    async put(key,bytes,{metadata}) { values.set(key,{bytes,metadata}); }
+  }};
+  const origin = 'https://science.example';
+  const app = gameServer(() => assert.fail(),recordingAPI,recordingMCP,{});
+  t.mock.method(globalThis,'fetch',(url,options) => {
+    const request = new Request(new URL(url,origin),options);
+    request.headers.set('origin',origin);
+    return app.fetch(request,env);
+  });
+  const wav = toWave(new Int16Array([-1500,0,700,2500]),16000);
+  for (const kind of ['practice','timed']) {
+    const startedAt = new Date().toISOString(), id = newRecordingId(startedAt);
+    const report = {startedAt,recordingId:id,settings:{mode:'voice',saveAudio:true,sessionKind:kind},
+      N:12250,t:60,Sc:1,Si:0,bps:Math.log2(12249)/60,pending:0,ungraded:0,
+      attempts:[{id:0,targetSymbol:'7',targetCell:99,chosenCell:99,atMs:900,clipStartMs:0,clipEndMs:1300,correct:true}]};
+    const notices = [];
+    await saveRecording(report,new Map([[0,wav]]),kind,text=>notices.push(text));
+    assert.equal(notices.at(-1),'Audio saved privately.');
+    const entries = [...values.entries()].filter(([key])=>key.includes(id));
+    assert.equal(entries.length,1);
+    const {bytes,metadata} = entries[0][1];
+    const manifest = unpackRecording(bytes);
+    assert.equal(manifest.kind,kind);
+    assert.equal(metadata.kind,kind);
+    assert.deepEqual(await recordingClip(bytes,manifest.clips[0]).arrayBuffer(),await wav.arrayBuffer());
+    const upload = origin+'/api/session-audio/'+id;
+    for (const method of ['GET','HEAD','DELETE']) {
+      assert.equal((await app.fetch(new Request(upload,{method}),env)).status,404);
+    }
+    const forged = new Request(upload,{method:'POST',headers:{origin:'https://elsewhere.example','Content-Type':'audio/wav'},body:bytes});
+    assert.equal((await app.fetch(forged,env)).status,403);
+    assert.equal((await app.fetch(new Request(origin+'/api/recordings/'+id+'/audio.wav'),env)).status,404);
+  }
+  assert.equal(values.size,2);
+});

@@ -37,7 +37,7 @@ export function makeRecording(report, blobs, kind = 'timed') {
   return new Blob([waveHeader(frames * 2, chunk.length), ...parts, chunk], { type: 'audio/wav' });
 }
 export function unpackRecording(bytes) {
-  const invalid = () => { throw Error('Invalid Gridpoint recording.'); };
+  const invalid = () => { throw Error('Invalid GridSpeak recording.'); };
   if (bytes.length < 52 || bytes.length > MAX_RECORDING_BYTES) invalid();
   const h = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
   const pcmBytes = h.getUint32(40, true), offset = 44 + pcmBytes;

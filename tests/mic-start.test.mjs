@@ -69,7 +69,8 @@ async function loadGame(t) {
   return {
     el, body, requests, messages, get context() { return currentContext; },
     start:() => el('start').send('click'),
-    changeMode:value => el('mode-field').send('change',{target:{value}}),
+    practice:() => el('practice-start').send('click'),
+    leave:() => globals.window.send('pagehide'),
     advance(ms) { now += ms; interval?.(); },
     timeout(ms) { for (const [fn,delay] of [...timeouts]) if (delay === ms) fn(); },
     frames() { port.onmessage({data:{type:'ready'}}); },
@@ -83,7 +84,7 @@ async function loadGame(t) {
 }
 
 function assertWaiting(app) {
-  assert.equal(app.body.dataset.phase,'practice');
+  assert.equal(app.body.dataset.phase,'setup');
   assert.equal(app.el('mic-gate').hidden,false);
   assert.equal(app.el('countdown').hidden,true);
   assert.equal(app.el('say-cue').hidden,true);
@@ -135,7 +136,7 @@ test('permission denial and a recorder without frames keep the timer idle and al
   await denied;
   assertWaiting(app);
   assert.match(app.el('mic-detail').textContent,/site settings/);
-  assert.equal(app.el('start-text').textContent,'Retry mic & start');
+  assert.equal(app.el('practice-start').disabled,false);
   const silentDevice = app.start();
   const stalled = await app.grant();
   app.timeout(3500);
@@ -153,43 +154,48 @@ test('permission denial and a recorder without frames keep the timer idle and al
   assert.equal(app.messages.length,0);
 });
 
-test('switching to Click only cancels the pending request and releases a late microphone grant', async t => {
+test('leaving during a permission prompt releases a late microphone grant', async t => {
   const app = await loadGame(t);
-  const pending = app.start();
-  app.changeMode('click');
-  assert.equal(app.el('mic-gate').hidden,true);
-  await app.start();
-  app.advance(3000);
+  const pending = app.practice();
+  app.leave();
   const track = await app.grant();
   await pending;
   assert.equal(track.readyState,'ended');
-  assert.equal(app.body.dataset.phase,'running');
-  assert.equal(app.requests.length,1);
-  assert.equal(app.el('say-cue').hidden,true);
+  assertWaiting(app);
 });
 
-test('a verified practice mic is reused, and every subsequent timed run reacquires it', async t => {
+test('practice and evaluation each require a live mic and have independent 60-second clocks', async t => {
   const app = await loadGame(t);
-  const practice = app.el('mic-control').send('click');
-  const track = await app.grant();
+  const practice = app.practice();
+  await app.start();
+  assert.equal(app.requests.length,1);
+  const practiceTrack = await app.grant();
   app.frames();
   await practice;
-  assert.equal(app.body.dataset.phase,'practice');
-  assert.equal(app.el('start-text').textContent,'Start 60s run');
-  await app.start();
   app.advance(3000);
+  assert.equal(app.el('phase-text').textContent,'Practice');
+  app.advance(59999);
   assert.equal(app.body.dataset.phase,'running');
-  assert.equal(app.requests.length,1);
+  app.advance(1);
+  assert.equal(app.body.dataset.phase,'finished');
+  assert.equal(app.el('result-title').textContent,'Practice complete');
+  assert.equal(app.el('result-start').hidden,false);
+  assert.equal(practiceTrack.readyState,'ended');
+
+  const scored = app.el('result-start').send('click');
+  assert.equal(app.requests.length,2);
+  const scoredTrack = await app.grant();
+  app.frames();
+  await scored;
+  app.advance(3000);
+  assert.equal(app.el('phase-text').textContent,'Scored run');
+  assert.equal(app.el('time-left').textContent,'1:00');
+  assert.equal(app.el('correct').textContent,0);
+  assert.equal(app.el('errors').textContent,0);
   app.advance(60000);
-  assert.equal(app.body.dataset.phase,'finished');
-  assert.equal(track.readyState,'ended');
-  const replay = app.start();
-  app.requests.at(-1).reject(new DOMException('missing','NotFoundError'));
-  await replay;
-  assert.equal(app.body.dataset.phase,'finished');
-  assert.equal(app.el('result').hidden,false);
-  assert.match(app.el('feedback-text').textContent,/No microphone found/);
-  assert.equal(app.el('start').disabled,false);
+  assert.equal(app.el('result-title').textContent,'Scored run complete');
+  assert.equal(scoredTrack.readyState,'ended');
+  assert.equal(app.el('result-start').hidden,true);
 });
 
 test('an interrupted audio context cancels the countdown even while the track is still live', async t => {

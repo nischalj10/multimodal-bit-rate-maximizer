@@ -17,8 +17,8 @@ test('a voice click advances immediately and its eventual decoder reply scores t
   const fourth = click(0, 2600);
   const fifth = click(0, 3000);
   assert.deepEqual([first, second, third, fourth, fifth].map(a => [a.targetCell, a.targetSymbol, a.atMs, a.clipStartMs, a.clipEndMs]), [
-    [0, '0', 800, 0, 800], [0, '0', 1400, 800, 1400], [0, '9', 2100, 1400, 2100],
-    [1, '0', 2600, 2100, 2600], [0, '0', 3000, 2600, 3000]
+    [0, '0', 800, 0, 1200], [0, '0', 1400, 1200, 1800], [0, '9', 2100, 1800, 2500],
+    [1, '0', 2600, 2500, 3000], [0, '0', 3000, 3000, 3400]
   ]);
   assert.equal(round.pending, 5);
   const heard = symbol => ({ symbol, audioActive: true, hasSpokenDigit:true });
@@ -54,8 +54,8 @@ test('all 12,250 target choices correspond to distinct cell and digit pairs', ()
   assert.equal(new Round(false,0,{mode:'click'},() => 0).N,1225);
 });
 
-test('late clicks share a fixed deadline, while practice can continue past one minute', () => {
-  const round = new Round(true, 0, {mode:'voice',audioTail:true}, () => 0);
+test('the 400 ms audio tail is clamped to the same deadline in both types of run', () => {
+  const round = new Round(true, 0, {mode:'voice'}, () => 0);
   const first = round.commitVoice(0, null, 'mouse', false, DURATION-600);
   const second = round.commitVoice(0, null, 'mouse', false, DURATION-150);
   const third = round.commitVoice(0, null, 'mouse', false, DURATION-50);
@@ -66,8 +66,9 @@ test('late clicks share a fixed deadline, while practice can continue past one m
   assert.equal(round.errors, 1);
   assert.equal(round.retryVoice(third), false);
   assert.equal(round.commitVoice(0, null, 'mouse', false, DURATION), null);
-  const practice = new Round(false, 0, {mode:'voice',audioTail:true}, () => 0);
-  assert.equal(practice.commitVoice(0, null, 'mouse', false, 60200).clipEndMs, 60600);
+  const practice = new Round(true, 0, {mode:'voice',sessionKind:'practice'}, () => 0);
+  assert.equal(practice.commitVoice(0, null, 'mouse', false, 59900).clipEndMs, 60000);
+  assert.equal(practice.commitVoice(0, null, 'mouse', false, 60200), null);
 });
 
 test('recognition counts returned symbols by displayed character including spatial misses', () => {

@@ -27,14 +27,37 @@ async function loadRecording(bucket, id) {
   const bytes = new Uint8Array(await obj.arrayBuffer());
   return { bytes, manifest: unpackRecording(bytes) };
 }
-async function putRecording(request, bucket, id) {
-  if (request.headers.get('content-type')?.split(';')[0] !== 'audio/wav') return json({error:'Expected a Gridpoint WAV.'},415);
+async function putRecording(request, bucket, id, kv = null) {
+  if (request.headers.get('content-type')?.split(';')[0] !== 'audio/wav') return json({error:'Expected a GridSpeak WAV.'},415);
   if (Number(request.headers.get('content-length')) > MAX_RECORDING_BYTES) return json({error:'Recording too large.'},413);
-  const bytes = new Uint8Array(await request.arrayBuffer());
+  const reader = request.body?.getReader();
+  if (!reader) return json({error:'No audio was submitted.'},400);
+  const chunks = [];
+  let size = 0;
+  for (;;) {
+    const {value,done} = await reader.read();
+    if (done) break;
+    size += value.byteLength;
+    if (size > MAX_RECORDING_BYTES) { await reader.cancel(); return json({error:'Recording too large.'},413); }
+    chunks.push(value);
+  }
+  const bytes = new Uint8Array(size);
+  let offset = 0;
+  for (const chunk of chunks) { bytes.set(chunk,offset); offset += chunk.byteLength; }
   let m;
   try { m = unpackRecording(bytes); } catch { return json({error:'The WAV or its embedded run data is invalid.'},400); }
   if (m.report.recordingId !== id || !m.clips.length) return json({error:'Recording ID or clip list is invalid.'},400);
   const info = recordingSummary(m), key = recKey(id);
+  if (kv) {
+    if (m.report.N !== 12250 || m.report.t !== 60 || !Number.isSafeInteger(info.pending) || info.pending < 0 ||
+        !Number.isSafeInteger(info.ungraded) || info.ungraded < 0 || info.pending + info.ungraded > info.attempts)
+      return json({error:'Invalid session results.'},400);
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256',bytes));
+    const hash = Array.from(digest,b=>b.toString(16).padStart(2,'0')).join('');
+    const archiveKey = 'voice-runs/v1/' + id + '/' + hash + '.wav';
+    await kv.put(archiveKey,bytes,{metadata:{...info,N:m.report.N,Sc:m.report.Sc,Si:m.report.Si}});
+    return json({saved:true},201);
+  }
   const existing = await bucket.head(key);
   if (existing) {
     const old = JSON.parse(existing.customMetadata.summary);
@@ -47,9 +70,22 @@ async function putRecording(request, bucket, id) {
   return stored ? json(info, existing ? 200 : 201) : json({error:'A concurrent save is finishing. Retry the upload.'},409);
 }
 export async function recordingAPI(request, env) {
+  const url = new URL(request.url);
+  if (url.pathname.startsWith('/api/session-audio/')) {
+    const id = url.pathname.slice('/api/session-audio/'.length);
+    if (request.method !== 'POST' || !recordingIdPattern.test(id)) return new Response(null,{status:404});
+    if (request.headers.get('origin') !== url.origin) return json({error:'Submit audio from the game.'},403);
+    if (env.PUBLIC_GAME === '1') {
+      if (!env.SESSION_AUDIO) return json({error:'Recording storage is unavailable.'},503);
+      if (env.ARCHIVE_LIMIT && !(await env.ARCHIVE_LIMIT.limit({key:request.headers.get('cf-connecting-ip') || 'unknown'})).success)
+        return json({error:'Too many uploads. Retry shortly.'},429);
+      return putRecording(request,null,id,env.SESSION_AUDIO);
+    }
+    if (!mayReview(request,env) || !env.BUCKET) return json({error:'Recording storage is unavailable.'},403);
+    return putRecording(request,env.BUCKET,id);
+  }
   if (!mayReview(request, env)) return json({error:'Sign in as the recording owner.'},403);
   if (!env.BUCKET) return json({error:'Recording storage is unavailable.'},503);
-  const url = new URL(request.url);
   const origin = request.headers.get('origin');
   if (origin && origin !== url.origin && request.method !== 'GET') return json({error:'Use the game on its own site.'},403);
   const path = url.pathname.split('/').slice(3);
@@ -68,9 +104,9 @@ export async function recordingAPI(request, env) {
   return new Response(recordingClip(data.bytes,clip),{headers:audioHeaders});
 }
 const recTools = [
-  {name:'list_voice_recordings',description:'List private saved Gridpoint voice runs newest first. Use a recording ID for review.',inputSchema:{type:'object',properties:{cursor:{type:'string'}},additionalProperties:false}},
-  {name:'get_voice_run',description:'Inspect targets, decoder answers, clip timing and score for a saved Gridpoint run. Click numbers start at 1.',inputSchema:{type:'object',properties:{recording_id:{type:'string'}},required:['recording_id'],additionalProperties:false}},
-  {name:'get_voice_clip',description:'Listen to the original WAV that Gemini graded for one click in a saved Gridpoint run.',inputSchema:{type:'object',properties:{recording_id:{type:'string'},click:{type:'integer',minimum:1}},required:['recording_id','click'],additionalProperties:false}}
+  {name:'list_voice_recordings',description:'List private saved GridSpeak voice runs newest first. Use a recording ID for review.',inputSchema:{type:'object',properties:{cursor:{type:'string'}},additionalProperties:false}},
+  {name:'get_voice_run',description:'Inspect targets, decoder answers, clip timing and score for a saved GridSpeak run. Click numbers start at 1.',inputSchema:{type:'object',properties:{recording_id:{type:'string'}},required:['recording_id'],additionalProperties:false}},
+  {name:'get_voice_clip',description:'Listen to the original WAV that Gemini graded for one click in a saved GridSpeak run.',inputSchema:{type:'object',properties:{recording_id:{type:'string'},click:{type:'integer',minimum:1}},required:['recording_id','click'],additionalProperties:false}}
 ];
 export async function recordingMCP(request, env) {
   if (request.method !== 'POST') return json({error:'POST required.'},405);

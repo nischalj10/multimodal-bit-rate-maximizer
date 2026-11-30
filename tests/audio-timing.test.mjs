@@ -71,7 +71,7 @@ test('mic captures contiguous samples 400 ms after each click and drains precise
   const origin = frames;
   mic.begin(DURATION);
   let draw = 0;
-  const round = new Round(true,0,{mode:'voice',audioTail:true},() => SYMBOLS.length * draw++);
+  const round = new Round(true,0,{mode:'voice'},() => SYMBOLS.length * draw++);
   const click = at => {
     feedTo(origin + at*rate/1000);
     const attempt = round.commitVoice(round.target,null,'mouse',false,at);

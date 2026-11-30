@@ -10,7 +10,7 @@ case "${1:-}" in
         echo "Local voice mode requires Node.js 20 or newer." >&2
         exit 1
       fi
-      if [ ! -f dist/gridpoint.zip ] && command -v python3 >/dev/null 2>&1; then python3 server/build.py; fi
+      if [ ! -f dist/gridspeak.zip ] && command -v python3 >/dev/null 2>&1; then python3 server/build.py; fi
       exec node server/local.mjs
     fi
     if [ "${1:-}" = --local ]; then

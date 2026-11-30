@@ -1,6 +1,6 @@
-import { SIDE, DURATION, SETTLE_MS, DEFAULT_GROWTH, Aim, Round, cellAt, cellBounds, score, voiceRecognition } from './engine.mjs?v=10';
-import { openMicrophone, DecoderQueue } from './voice.mjs?v=10';
-import { initRecordings, newRecordingId, saveRecording, showRecordings } from './recording-ui.mjs?v=10';
+import { SIDE, DURATION, SETTLE_MS, DEFAULT_GROWTH, Aim, Round, cellAt, cellBounds, score, voiceRecognition } from './engine.mjs?v=11';
+import { openMicrophone, DecoderQueue } from './voice.mjs?v=11';
+import { initRecordings, newRecordingId, saveRecording } from './recording-ui.mjs?v=11';
 
 const el = id => document.getElementById(id);
 const field = el('field');
@@ -8,11 +8,15 @@ const lines = el('grid-lines');
 const marks = el('marks');
 const ink = marks.getContext('2d');
 const aim = new Aim();
-const options = { cursor: 'ring', growthFactor: DEFAULT_GROWTH, mode: 'voice', saveAudio: true, audioTail:false };
+const options = { cursor:'ring', growthFactor:DEFAULT_GROWTH, mode:'voice', saveAudio:true };
+if (typeof location !== 'undefined' && ['127.0.0.1','localhost','[::1]'].includes(location.hostname) &&
+    new URLSearchParams(location.search).get('mode') === 'click') {
+  options.mode = 'click';
+}
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const historyKey = 'gridpoint.runs.v1';
 const timeNow = () => performance.now();
-let phase = 'practice';
+let phase = 'setup';
+let selectedKind = 'timed';
 let round = new Round(false, timeNow(), options);
 let point = null;
 let clientPoint = null;
@@ -29,29 +33,13 @@ let width = 0;
 let height = 0;
 let focused = false;
 let latest = null;
-let history = [];
-let mic = null, micRequest = null, micError = '', practiceIdle = 0;
+let mic = null, micRequest = null, micError = '';
 const inactiveMic = 'Microphone is inactive. Check your input and retry.';
 let queue = new DecoderQueue();
 let failedClips = new Map();
 let lastVoiceFeedback = -1;
 const attemptRows = new Map();
 const audioCaptures = new WeakMap();
-const reviewableAudio = new WeakSet();
-let lastPracticeClip = null;
-const deviceRecordings = document.body.dataset.recordings === 'device';
-options.saveAudio = !deviceRecordings;
-try {
-  const preference = localStorage.getItem('gridpoint.save-audio');
-  if (preference !== null) options.saveAudio = preference === 'on';
-} catch {}
-if (deviceRecordings) el('storage-detail').textContent = 'Keep a copy of submitted clips in this browser. Gemini receives the clips for grading.';
-el('save-audio').checked=options.saveAudio;
-try {
-  const saved = JSON.parse(localStorage.getItem(historyKey));
-  if (Array.isArray(saved)) history = saved.filter(r => r?.format === 'gridpoint-1' && (Number.isFinite(r.bps) || r.ungraded > 0) && r.settings && Array.isArray(r.attempts)).slice(0, 8);
-} catch { /* Storage can be unavailable in private browsing. */ }
-
 for (const axis of document.querySelectorAll('.axis')) {
   const property = axis.classList.contains('axis-x') ? 'left' : 'top';
   for (const n of [1, 10, 20, 30, 35]) {
@@ -64,7 +52,7 @@ for (const axis of document.querySelectorAll('.axis')) {
 
 function micReady() { return mic?.isLive() === true; }
 function openingMic() { return micRequest !== null && mic === null; }
-function playable() { return (phase === 'practice' || phase === 'running') && (!round.voice || micReady()); }
+function playable() { return (phase === 'running' && !round.interruption) && (!round.voice || micReady()); }
 
 function makeCursor(cellWidth, color) {
   const diameter = cellWidth / 2;
@@ -261,11 +249,7 @@ function setPhase(value) {
   document.body.dataset.phase = phase;
   document.body.dataset.mode = options.mode;
   const busy = ['running','countdown','settling'].includes(value);
-  el('mode-field').disabled = busy;
-  el('save-audio').disabled = busy;
-  el('audio-tail').disabled = busy;
-  el('growth-field').disabled = busy;
-  el('help-open').disabled = el('history-open').disabled = busy;
+  el('help-open').disabled = busy;
   el('countdown').hidden = value !== 'countdown';
   el('result').hidden = !['finished','settling'].includes(value);
   voiceStatus();
@@ -284,9 +268,10 @@ function updateReadout(ms) {
   const correct = isScored ? round.correct : 0;
   const errors = isScored ? round.errors : 0;
   const {low, high, unknown} = isScored ? round.rateBounds(ms) : {low:0,high:0,unknown:0};
-  const rate = unknown && high !== low ? low.toFixed(2) + '–' + high.toFixed(2) : low.toFixed(2);
-  el('rate').dataset.range = String(unknown > 0 && high !== low);
-  el('metric-label').textContent = unknown ? 'Possible bit rate' : phase === 'finished' ? 'Final bit rate' : isScored ? 'Live bit rate' : 'Bit rate';
+  const rate = score(correct, errors, ms, round.N).toFixed(2);
+  el('metric-label').textContent = unknown ? 'Confirmed bit rate' : phase === 'finished' ? 'Final bit rate' : isScored ? 'Live bit rate' : 'Bit rate';
+  el('pending-rate').hidden = !unknown;
+  if (unknown) el('pending-rate').textContent = 'Possible rate after pending digits: ' + low.toFixed(2) + '–' + high.toFixed(2) + ' bits/s';
   const left = Math.ceil((DURATION - ms) / 1000);
   const clock = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
   el('rate').textContent = el('mini-rate').textContent = rate;
@@ -311,7 +296,6 @@ function submit(now) {
     updateAttempt(attempt);
     setFeedback('#' + (attempt.id+1) + (attempt.chosenCell === attempt.targetCell ? ' · cell hit' : ' · cell missed') + ' · checking digit');
     if (owner.timed) updateReadout(owner.elapsed(now));
-    if (phase === 'practice') resetPracticeIdle();
     updateAim(now); voiceStatus(); schedulePaint();
     return;
   }
@@ -320,29 +304,27 @@ function submit(now) {
   flash = { cell, hit };
   clearTimeout(flashTimer);
   flashTimer = setTimeout(() => { flash = null; schedulePaint(); }, 140);
-  const inPractice = phase === 'practice';
-  if (hit) setFeedback(inPractice ? 'Hit · ' + round.correct + ' in practice' : 'Hit · next tile', 'correct');
-  else setFeedback(inPractice ? 'Miss in practice · try again' : 'Miss · try the same tile', 'miss');
-  if (!inPractice) updateReadout(round.elapsed(now));
+  setFeedback(hit ? 'Hit · next tile' : 'Miss · try the same tile', hit ? 'correct' : 'miss');
+  updateReadout(round.elapsed(now));
   updateTargetDescription();
   updateAim(now);
   schedulePaint();
 }
 
-function practice() {
+function setup() {
   resetDecoding();
   round = new Round(false, timeNow(), options);
-  if (round.voice && micReady()) { mic.begin(); resetPracticeIdle(); }
   flash = null;
   clearAim();
-  setPhase('practice');
+  setPhase('setup');
   updateReadout(0);
-  setFeedback(round.voice ? 'Say the digit as you aim, then click.' : 'Select the lime tile to practice.');
+  setFeedback(round.voice ? 'Say the digit, then click its square.' : 'Select the lime tile.');
   schedulePaint();
 }
 
-async function start() {
-  if (!['practice', 'finished'].includes(phase) || openingMic()) return;
+async function start(kind) {
+  if (!['setup','finished'].includes(phase) || openingMic()) return;
+  selectedKind = kind;
   if (options.mode === 'voice') {
     const originalRound = round;
     if (!micReady() && !await acquireMic()) return;
@@ -350,7 +332,6 @@ async function start() {
     if (!micReady()) { stopVoice(inactiveMic, true); return; }
   }
   resetDecoding();
-  clearTimeout(practiceIdle);
   clearAim();
   flash = null;
   setPhase('countdown');
@@ -370,7 +351,7 @@ function tick() {
   if (phase === 'countdown') {
     if (options.mode === 'voice' && !micReady()) { stopVoice(inactiveMic, true); return; }
     if (now < countdownEnd) { el('count').textContent = Math.ceil((countdownEnd - now) / 1000); return; }
-    round = new Round(true, now, options);
+    round = new Round(true, now, { ...options, sessionKind:selectedKind });
     if (round.voice) mic.begin(DURATION);
     if (round.voice && round.options.saveAudio) {
       round.recordingId = newRecordingId(round.startedAt);
@@ -378,7 +359,7 @@ function tick() {
       el('recording-status').textContent='';
     }
     setPhase('running');
-    setFeedback(round.voice ? 'Say the digit as you aim, then click.' : 'Select the lime tile.');
+    setFeedback(round.voice ? 'Say the digit, then click its square.' : 'Select the lime tile.');
     logGeometry(now);
     updateAim(now);
     schedulePaint();
@@ -424,7 +405,7 @@ function showResult() {
   updateReadout(DURATION);
   const waiting = phase === 'settling';
   const incomplete = round.ungraded > 0;
-  el('result-title').textContent = waiting ? 'Finishing voice score' : round.interruption ? 'Microphone interrupted' : incomplete ? 'Score with technical misses' : 'Run complete';
+  el('result-title').textContent = waiting ? 'Finishing voice score' : round.interruption ? 'Microphone interrupted' : incomplete ? 'Score with technical misses' : round.options.sessionKind === 'practice' ? 'Practice complete' : 'Scored run complete';
   el('final-rate').textContent = waiting ? el('rate').textContent : score(round.correct,round.errors,DURATION,round.N).toFixed(2);
   el('final-correct').textContent = round.correct;
   el('final-errors').textContent = round.errors;
@@ -444,7 +425,8 @@ function showResult() {
   el('retry-clips').hidden = waiting || !failedClips.size;
   el('download-last').hidden = el('practice-again').hidden = waiting;
   el('recording-status').hidden = !round.recordingId;
-  el('review-last').hidden = !reviewableAudio.has(round);
+  el('result-start').hidden = waiting || round.options.sessionKind !== 'practice';
+  el('practice-again').textContent = round.options.sessionKind === 'practice' ? 'Practice again' : 'Back to start';
 }
 
 async function archiveRound(owner) {
@@ -454,19 +436,15 @@ async function archiveRound(owner) {
   await Promise.all(Array.from(captures,async ([id,clip])=>{
     try { blobs.set(id,await clip); } catch { /* A capture failure has no WAV to save. */ }
   }));
-  if(blobs.size) reviewableAudio.add(owner);
   const notice=text=>{ if(round===owner) {
     el('recording-status').textContent=text;
-    el('review-last').hidden=!reviewableAudio.has(owner);
   } };
-  try { await saveRecording(owner.report(),blobs,'timed',notice); }
+  try { await saveRecording(owner.report(),blobs,owner.options.sessionKind,notice); }
   catch { notice('Could not prepare the audio recording.'); }
 }
 
 function finishReport() {
   latest = round.report();
-  history = [latest,...history.filter(r=>r.startedAt !== latest.startedAt)].slice(0,8);
-  try { localStorage.setItem(historyKey, JSON.stringify(history)); } catch { /* Keep records in memory for this page. */ }
   setPhase('finished');
   showResult();
   void archiveRound(round);
@@ -477,31 +455,17 @@ function finishReport() {
 function voiceStatus() {
   const visible = options.mode === 'voice';
   const live = micReady(), opening = openingMic();
-  const idle = phase === 'practice' || phase === 'finished';
-  const needsMic = visible && idle && !live;
-  const gate = needsMic && phase === 'practice';
-  const startButton = el('start');
-  const slot = el(gate ? 'gate-actions' : 'run-controls');
-  if (startButton.parentElement !== slot) slot.append(startButton);
-  startButton.disabled = !idle || opening;
-  startButton.setAttribute('aria-busy',String(opening));
-  if (gate) startButton.setAttribute('aria-describedby','mic-detail');
-  else startButton.removeAttribute('aria-describedby');
-  const startLabel = { practice: 'Start 60s run', countdown: 'Get ready', running: 'Run in progress', settling: 'Decoding clips', finished: 'Run again' }[phase];
-  el('start-text').textContent = needsMic ? (opening ? 'Checking microphone…' : micError ? 'Retry mic & start' : 'Enable mic & start') : startLabel;
-  el('phase-text').textContent = { practice: gate ? 'Setup' : 'Practice', countdown: 'Ready', running: 'Live', settling:'Decoding', finished: 'Finished' }[phase];
+  const gate = phase === 'setup';
   const interrupted = phase === 'running' && Boolean(round.interruption);
+  el('phase-text').textContent = {setup:'Ready', countdown:'Get ready', running:selectedKind === 'practice' ? 'Practice' : 'Scored run', settling:'Grading', finished:'Finished'}[phase];
   el('mic-gate').hidden = !gate && !interrupted;
-  if (interrupted) {
-    el('mic-gate').dataset.state = 'blocked';
-    el('mic-title').textContent = 'Microphone interrupted';
-    el('mic-detail').textContent = 'Your selections are saved. The run ends at 60 seconds.';
-  }
-  if (gate) {
-    el('mic-gate').dataset.state = opening ? 'checking' : micError ? 'blocked' : 'required';
-    el('mic-title').textContent = opening ? 'Checking microphone' : micError ? 'Microphone unavailable' : 'Microphone required';
-    const detail = opening ? 'Allow microphone access if your browser asks.' : micError || 'Enable your mic to start the three-second countdown.';
-    if (el('mic-detail').textContent !== detail) el('mic-detail').textContent = detail;
+  el('walkthrough').hidden = el('gate-actions').hidden = interrupted;
+  el('start').disabled = el('practice-start').disabled = el('result-start').disabled = opening;
+  if (gate || interrupted) {
+    el('mic-gate').dataset.state = interrupted || micError ? 'blocked' : opening ? 'checking' : 'ready';
+    el('mic-title').textContent = interrupted ? 'Microphone interrupted' : 'How to play';
+    el('mic-detail').textContent = interrupted ? 'Your selections count. The timer stops at 60 seconds.' :
+      micError || (opening ? 'Allow microphone access to start the countdown.' : 'Practice and scored runs each last 60 seconds.');
   }
   const canPlay = playable();
   field.dataset.masked = String(!canPlay);
@@ -509,16 +473,10 @@ function voiceStatus() {
   el('veil').hidden = canPlay;
   el('practice-again').disabled = el('retry-clips').disabled = opening;
   updateTargetDescription();
-  el('voice-bar').hidden = el('voice-note').hidden = !visible;
-  el('audio-setting').hidden = !visible;
-  el('tail-setting').hidden = !visible;
-  el('voice-note').textContent = options.audioTail ? 'Experimental timing shifts each speech boundary 400 ms after its click.' : 'Say the whole digit while its tile is lit, then click. The next tile appears immediately.';
-  el('save-practice-audio').hidden = !visible || !options.saveAudio || phase !== 'practice' || !lastPracticeClip;
+  el('voice-bar').hidden = !visible;
   if (!visible) return;
   const control = el('mic-control');
-  control.hidden = interrupted || phase === 'settling' || phase === 'finished';
-  control.disabled = opening;
-  control.textContent = live ? 'Stop mic' : 'Enable practice mic';
+  control.hidden = !live || phase !== 'running';
   const parts = [opening ? 'Waiting for microphone' : live ? 'Mic live' : micError ? 'Mic unavailable' : gate ? 'Mic required' : 'Mic off'];
   if (round.pending) parts.push(round.pending + ' pending');
   if (round.ungraded) parts.push(round.ungraded + ' ungraded');
@@ -531,7 +489,6 @@ function resetDecoding() {
   queue = new DecoderQueue();
   failedClips = new Map();
   lastVoiceFeedback = -1;
-  lastPracticeClip = null;
   attemptRows.clear();
   el('attempt-list').replaceChildren();
   el('attempt-log').hidden = true;
@@ -549,9 +506,6 @@ async function gradeClip(owner, attempt, capture) {
   if (round !== owner || queue !== decoder || !owner.resolveVoice(attempt,result,failure)) return;
   updateAttempt(attempt);
   attempt.gradedAtMs = Math.round(timeNow() - owner.start);
-  if (!owner.timed && options.saveAudio && blob && (!lastPracticeClip || attempt.id >= lastPracticeClip.attempt.id)) {
-    lastPracticeClip={attempt,blob,owner};
-  }
   if (attempt.status === 'ungraded' && blob && owner.timed) failedClips.set(attempt.id,blob);
   else failedClips.delete(attempt.id);
   previousGraphLength = 0;
@@ -573,7 +527,6 @@ function releaseMic(finishSubmitted = false) {
   const request = micRequest, current = mic;
   micRequest = null;
   mic = null;
-  clearTimeout(practiceIdle);
   if (current) void current.close(finishSubmitted);
   else request?.abort();
   voiceStatus();
@@ -592,13 +545,8 @@ function stopVoice(message, interrupted = false) {
   }
   clearInterval(tickId);
   releaseMic();
-  practice();
+  setup();
   setFeedback(message);
-}
-
-function resetPracticeIdle() {
-  clearTimeout(practiceIdle);
-  practiceIdle = setTimeout(()=>stopVoice('Practice mic stopped after 60 s without a click.'),60000);
 }
 
 async function acquireMic() {
@@ -642,36 +590,7 @@ el('retry-clips').addEventListener('click',()=>{
   }
   showResult(); voiceStatus();
 });
-el('mic-control').addEventListener('click',async()=>{
-  if (mic) { stopVoice('Mic stopped.'); return; }
-  if (phase === 'practice' && await acquireMic()) practice();
-});
-el('mode-field').addEventListener('change',event=>{
-  micError = '';
-  releaseMic();
-  options.mode = event.target.value;
-  practice();
-});
-el('save-audio').addEventListener('change',event=>{
-  options.saveAudio=event.target.checked;
-  try {localStorage.setItem('gridpoint.save-audio',options.saveAudio?'on':'off');} catch {}
-  lastPracticeClip=null; voiceStatus();
-});
-el('audio-tail').addEventListener('change',event=>{
-  options.audioTail = event.target.checked;
-  practice();
-});
-el('save-practice-audio').addEventListener('click',async()=>{
-  if (!lastPracticeClip || !options.saveAudio) return;
-  const {owner,attempt,blob}=lastPracticeClip;
-  const startedAt=new Date(Date.parse(owner.startedAt)+attempt.clipStartMs).toISOString();
-  const id=lastPracticeClip.recordingId ??= newRecordingId(startedAt);
-  const report={format:'gridpoint-1',startedAt,recordingId:id,N:owner.N,
-    audioCutDelayMs:owner.audioCutDelayMs,voiceRecognition:voiceRecognition([attempt]),
-    settings:{...owner.options,saveAudio:true},attempts:[attempt],Sc:Number(attempt.correct===true),Si:Number(attempt.correct===false),
-    t:blob.size>44?(blob.size-44)/32000:0,bps:null,pending:0,ungraded:Number(attempt.status==='ungraded')};
-  await saveRecording(report,new Map([[attempt.id,blob]]),'practice',text=>{if(phase==='practice') setFeedback(text);});
-});
+el('mic-control').addEventListener('click', () => { if (mic) stopVoice('Microphone stopped.',true); });
 window.addEventListener('pagehide', () => {
   if (options.mode === 'voice' && (micRequest || phase === 'countdown' || phase === 'running')) {
     stopVoice('Mic off. Start a fresh run when ready.');
@@ -731,14 +650,14 @@ field.addEventListener('keydown', event => {
   }
 });
 
-el('growth-field').addEventListener('change', event => {
-  options.growthFactor = Number(event.target.value);
-  aim.clear();
-  updateAim(timeNow());
-  schedulePaint();
+el('practice-start').addEventListener('click', () => start('practice'));
+el('start').addEventListener('click', () => start('timed'));
+el('result-start').addEventListener('click', () => start('timed'));
+el('practice-again').addEventListener('click', () => {
+  if (round.options.sessionKind === 'practice') return start('practice');
+  micError = '';
+  setup();
 });
-el('start').addEventListener('click', start);
-el('practice-again').addEventListener('click', practice);
 
 function setFocusMode(active) {
   focused = active;
@@ -767,53 +686,13 @@ function download(run) {
   const url = URL.createObjectURL(new Blob([JSON.stringify(run)], { type: 'application/json' }));
   const link = document.createElement('a');
   link.href = url;
-  link.download = 'gridpoint-' + run.startedAt.replace(/[:.]/g, '-') + '.json';
+  link.download = 'gridspeak-' + run.startedAt.replace(/[:.]/g, '-') + '.json';
   document.body.append(link);
   link.click();
   link.remove();
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 el('download-last').addEventListener('click', () => download(latest));
-el('review-last').addEventListener('click',()=>{if(round.recordingId) showRecordings(round.recordingId);});
-el('recordings-open').addEventListener('click',()=>{
-  if(phase==='practice' && mic) stopVoice('Microphone stopped for playback.');
-  el('history').close(); showRecordings();
-});
-
-function showHistory() {
-  const list = el('history-list');
-  list.replaceChildren();
-  if (!history.length) {
-    const empty = document.createElement('p');
-    empty.className = 'empty';
-    empty.textContent = 'Complete a 60-second run to see it here.';
-    list.append(empty);
-  }
-  for (const item of history) {
-    const row = document.createElement('div');
-    row.className = 'history-row';
-    const info = document.createElement('div');
-    const title = document.createElement('strong');
-    const growth = item.settings.growthFactor ?? (item.settings.expansion ? item.growthFactor : 1);
-    const label = growth > 1 ? '+' + Math.round((growth - 1) * 100) + '%' : 'off';
-    title.textContent = (item.settings.mode === 'voice' ? 'Voice · ' : 'Click · ') + (item.settings.cursor === 'ring' ? 'ring' : 'arrow') + ' · ' + label;
-    const date = document.createElement('small');
-    date.textContent = new Date(item.startedAt).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' · ' + item.Sc + ' correct, ' + item.Si + ' errors';
-    const value = document.createElement('span');
-    value.className = 'history-score';
-    value.textContent = item.bps === null ? 'Incomplete' : item.bps.toFixed(2) + ' bps';
-    const button = document.createElement('button');
-    button.type = 'button';
-    button.title = button.ariaLabel = 'Download run data';
-    button.append(el('download-last').firstElementChild.cloneNode(true));
-    button.addEventListener('click', () => download(item));
-    info.append(title, date);
-    row.append(info, value, button);
-    list.append(row);
-  }
-  el('history').showModal();
-}
-el('history-open').addEventListener('click', showHistory);
 el('help-open').addEventListener('click', () => el('help').showModal());
 for (const dialog of document.querySelectorAll('dialog')) {
   dialog.querySelector('.close').addEventListener('click', () => dialog.close());
@@ -825,12 +704,6 @@ for (const dialog of document.querySelectorAll('dialog')) {
 }
 new ResizeObserver(resize).observe(field);
 window.addEventListener('resize', resize);
-options.growthFactor = Number(document.querySelector('input[name="growth"]:checked').value);
-options.mode = document.querySelector('input[name="experiment"]:checked').value;
-if (typeof location !== 'undefined' && new URLSearchParams(location.search).get('mode') === 'click') {
-  options.mode = 'click';
-  document.querySelector('input[name="experiment"][value="click"]').checked = true;
-}
 initRecordings();
 resize();
-practice();
+setup();

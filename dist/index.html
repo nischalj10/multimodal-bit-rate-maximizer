@@ -5,14 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#f3f4ed">
   <meta name="description" content="Play a 60-second target selection game and measure your input bit rate on a responsive 35 by 35 grid.">
-  <title>Gridpoint — Bit rate test</title>
+  <title>GridSpeak — Bit rate test</title>
   <link rel="icon" type="image/svg+xml" href="./mark.svg">
-  <link rel="stylesheet" href="./style.css?v=10">
-  <script type="module" src="./game.js?v=10"></script>
+  <link rel="stylesheet" href="./style.css?v=11">
+  <script type="module" src="./game.js?v=11"></script>
 </head>
-<body data-phase="practice" data-mode="voice">
+<body data-phase="setup" data-mode="voice">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
-    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 1.6 7M3 4v6h6m3-3v5l3 2"/></symbol>
     <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9a2.6 2.6 0 0 1 5 .8c0 1.9-2.6 2-2.6 4m0 2.9h.01"/></symbol>
     <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
     <symbol id="i-fold" viewBox="0 0 24 24"><path d="M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5"/></symbol>
@@ -27,10 +26,9 @@
     <div class="rail">
       <header class="mast">
         <div class="mast-inner">
-          <div class="identity"><img src="./mark.svg" alt="" width="33" height="33"><span class="wordmark">Gridpoint</span></div>
+          <div class="identity"><img src="./mark.svg" alt="" width="33" height="33"><span class="wordmark">GridSpeak</span></div>
           <nav aria-label="Game information">
             <button type="button" class="nav-link" id="help-open"><svg class="icon"><use href="#i-help"/></svg><span>How to play</span></button>
-            <button type="button" class="nav-link" id="history-open"><svg class="icon"><use href="#i-history"/></svg><span>History</span></button>
           </nav>
         </div>
       </header>
@@ -42,12 +40,11 @@
           <button type="button" id="focus-mode" class="arena-icon" title="Expand grid" aria-label="Expand grid" aria-pressed="false"><svg class="icon"><use id="focus-icon" href="#i-expand"/></svg></button>
         </div>
         <div class="arena-foot" id="run-controls">
-          <div id="field-feedback" role="status"><span class="swatch" aria-hidden="true"></span><span id="feedback-text">Say the digit as you aim, then click.</span></div>
+          <div id="field-feedback" role="status"><span class="swatch" aria-hidden="true"></span><span id="feedback-text">Say the digit as soon as you see it, then click the square.</span></div>
         </div>
         <div class="voice-bar" id="voice-bar" hidden>
           <span class="cue-chip" id="say-cue" hidden>Say <b id="cue-symbol"></b></span>
-          <button type="button" id="mic-control">Enable practice mic</button>
-          <button type="button" id="save-practice-audio" hidden>Save last practice clip</button>
+          <button type="button" id="mic-control" hidden>Stop mic</button>
           <span id="voice-status" aria-live="polite">Mic required</span>
         </div>
       </section>
@@ -68,27 +65,7 @@
             <div><dt><i class="count-dot miss"></i>Errors</dt><dd id="errors">0</dd></div>
           </dl>
         </section>
-        <section class="panel controls" aria-labelledby="controls-title">
-          <h2 id="controls-title">Input settings</h2>
-          <fieldset id="mode-field"><legend>Experiment</legend>
-            <div class="segmented mode-choices">
-              <label><input type="radio" name="experiment" value="click"><span>Click only</span></label>
-              <label><input type="radio" name="experiment" value="voice" checked><span>Click + digits</span></label>
-            </div>
-          </fieldset>
-          <p class="voice-note" id="voice-note" hidden>Say the whole digit while its tile is lit, then click. The next tile appears immediately.</p>
-          <label class="audio-setting" id="audio-setting" hidden><input type="checkbox" id="save-audio" checked><span>Save raw audio for private review<small id="storage-detail">Timed runs save automatically. You and ChatGPT can replay each click.</small></span></label>
-          <label class="audio-setting" id="tail-setting" hidden><input type="checkbox" id="audio-tail"><span>Experimental +400 ms audio tail<small>Shifts speech windows past each click. Leave off for the assignment.</small></span></label>
-          <fieldset id="growth-field"><legend>Hover growth</legend>
-            <div class="segmented growth-choices">
-              <label><input type="radio" name="growth" value="1"><span>Off</span></label>
-              <label><input type="radio" name="growth" value="1.2"><span>+20%</span></label>
-              <label><input type="radio" name="growth" value="1.6" checked><span>+60%</span></label>
-              <label><input type="radio" name="growth" value="1.8"><span>+80%</span></label>
-            </div>
-          </fieldset>
-        </section>
-        <details class="panel attempt-log" id="attempt-log" hidden><summary>Selection log <span id="attempt-count"></span></summary><ol id="attempt-list" aria-label="Selections, newest first"></ol></details>
+        <details class="panel attempt-log" id="attempt-log" hidden><summary>Selection log <span id="attempt-count"></span></summary><p id="pending-rate" hidden></p><ol id="attempt-list" aria-label="Selections, newest first"></ol></details>
         <div class="configuration"><span>Grid <b>35 × 35</b></span><i></i><span>Choices <b id="choice-count">12,250</b></span></div>
       </aside>
     </div>
@@ -101,23 +78,32 @@
           <div class="veil" id="veil">
             <div class="mic-gate" id="mic-gate" data-state="required">
               <svg class="icon gate-icon" aria-hidden="true"><use href="#i-mic"/></svg>
-              <h2 id="mic-title">Microphone required</h2>
-              <p id="mic-detail" role="status">Enable your mic to start the three-second countdown.</p>
-              <div id="gate-actions"><button type="button" class="start" id="start" aria-describedby="mic-detail"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg><span id="start-text">Enable mic &amp; start</span></button></div>
+              <h2 id="mic-title">How to play</h2>
+              <ul class="steps" id="walkthrough">
+                <li>Find the lime square.</li>
+                <li class="voice-guide"><strong>Say its digit as soon as you see it.</strong> Say “zero” for 0.</li>
+                <li>Then click or tap the square. Repeat.</li>
+              </ul>
+              <p id="mic-detail" role="status">Practice and scored runs each last 60 seconds.</p>
+              <p class="mic-notice voice-guide">Gemini grades your digit clips. The game owner stores the audio privately.</p>
+              <div id="gate-actions">
+                <button type="button" class="start" id="practice-start">Start 60s practice</button>
+                <button type="button" class="secondary-start" id="start">Start scored run</button>
+              </div>
             </div>
             <div class="countdown" id="countdown" hidden><span>Get ready</span><strong id="count">3</strong></div>
             <div class="result" id="result" hidden>
               <div class="finish-mark"><svg class="icon"><use href="#i-check"/></svg></div>
               <h2 id="result-title">Run complete</h2>
               <div class="final-value"><strong id="final-rate">0.00</strong><span>bits/s</span></div>
-              <dl><div><dt>Choices (N)</dt><dd id="final-n">1,225</dd></div><div><dt>Correct (S<sub>c</sub>)</dt><dd id="final-correct">0</dd></div><div><dt>Errors (S<sub>i</sub>)</dt><dd id="final-errors">0</dd></div></dl>
+              <dl><div><dt>Choices (N)</dt><dd id="final-n">12,250</dd></div><div><dt>Correct (S<sub>c</sub>)</dt><dd id="final-correct">0</dd></div><div><dt>Errors (S<sub>i</sub>)</dt><dd id="final-errors">0</dd></div></dl>
               <p id="result-note" hidden></p>
               <p class="recording-status" id="voice-recognition" hidden></p>
               <p class="recording-status" id="recording-status" role="status" hidden></p>
-              <button type="button" class="data-button" id="review-last" hidden>Review audio</button>
               <button type="button" class="data-button" id="retry-clips" hidden>Retry ungraded clips</button>
               <button type="button" class="data-button" id="download-last"><svg class="icon"><use href="#i-download"/></svg>Save run data</button>
-              <button type="button" class="practice-link" id="practice-again">Back to practice</button>
+              <button type="button" class="practice-link" id="practice-again">Back to start</button>
+              <button type="button" class="start" id="result-start" hidden>Start scored run</button>
             </div>
           </div>
         </div>
@@ -129,35 +115,14 @@
 
   <dialog id="help" aria-labelledby="help-title">
     <div class="dialog-head"><h2 id="help-title">How to play</h2><button class="close" type="button" aria-label="Close help"><svg class="icon"><use href="#i-x"/></svg></button></div>
-    <p>Click the lime square. On a touchscreen, tap it or slide to aim and lift to select. In Click only, a miss leaves the target in place.</p>
-    <p>In Click + digits, choose “Enable mic &amp; start” and allow microphone access if prompted. The countdown waits for a live input. To practice first, choose “Enable practice mic.” Say the number on the lime tile as you aim, then click it. Say “zero” for 0. Every click draws the next tile immediately. A hit requires the correct cell and spoken digit.</p>
-    <p>In the assignment setting, each speech window opens with its tile and closes when you click. Finish saying the digit before clicking. The selection log shows the cell result immediately and adds the recognized digit when it arrives. While speech is pending, the live bit-rate range shows what those selections could score. The final calculation uses exactly 60 seconds.</p>
-    <p>A click with silence or no recognized digit scores a miss. A decoder failure also counts as a miss and is flagged separately. A retry uses the same recorded input. For the grading panel, each person practices briefly, then plays one scored run. Average the three final rates.</p>
-    <p>Gemini receives the submitted clips for grading. Optional audio review lets you replay or download saved clips under History → Audio recordings. The public grader site stores optional recordings in your browser.</p>
-    <p>Hover over any cell for 40 ms to expand it. The inner square shows its original size. The outer frame shows the full clickable area. Choose Off, +20%, +60%, or +80% under Hover growth to change how much wider and taller the cell gets.</p>
-    <h3>Scoring a run</h3>
-    <p>Each net hit is worth 10.26 bits in Click only and 13.58 bits in Click + digits. The 35 × 35 grid and ten spoken digits give 12,250 possible targets.</p>
-    <div class="formula">bps = log₂(N − 1) × max(hits − errors, 0) / seconds</div>
-    <p class="dialog-small">Each target is an independent, uniform draw. The same cell can appear twice in a row. Completed runs and their data are saved in this browser.</p>
-    <a class="download-source" href="./gridpoint.zip" download><svg class="icon"><use href="#i-download"/></svg>Download game and launcher</a>
-  </dialog>
-  <dialog id="history" aria-labelledby="history-title">
-    <div class="dialog-head"><h2 id="history-title">Run history</h2><button class="close" type="button" aria-label="Close history"><svg class="icon"><use href="#i-x"/></svg></button></div>
-    <p class="history-note">Your last eight scored runs on this device.</p>
-    <button type="button" class="audio-action" id="recordings-open">Audio recordings</button>
-    <div id="history-list"></div>
-  </dialog>
-  <dialog id="recordings" aria-labelledby="recordings-title">
-    <div class="dialog-head"><h2 id="recordings-title">Audio recordings</h2><button class="close" type="button" aria-label="Close recordings"><svg class="icon"><use href="#i-x"/></svg></button></div>
-    <p id="audio-message" role="status"></p>
-    <label class="audio-label" id="run-picker" hidden>Recording<select id="recorded-run"></select></label>
-    <button type="button" class="audio-action" id="more-recordings" hidden>Older recordings</button>
-    <div id="audio-review" hidden>
-      <label class="audio-label">Click<select id="recorded-click"></select></label>
-      <p class="clip-details" id="clip-details"></p>
-      <audio id="clip-player" controls preload="none" aria-label="Original audio for this click"></audio>
-      <div class="recording-actions"><a id="download-recording" download>Download full WAV</a><button id="retry-audio-save" type="button" hidden>Retry save</button><button type="button" id="delete-recording">Delete recording</button></div>
-    </div>
+    <ul class="steps help-steps">
+      <li>Find the lime square.</li>
+      <li class="voice-guide"><strong>Say the digit as soon as you see it.</strong> Say “zero” for 0.</li>
+      <li>Then click or tap that square. The next target appears immediately.</li>
+      <li class="voice-guide">Both the square and digit must match. Errors lower your score.</li>
+      <li>Practice for 60 seconds, then play one 60-second scored run.</li>
+    </ul>
+    <a class="download-source" href="./gridspeak.zip" download><svg class="icon"><use href="#i-download"/></svg>Download game and launcher</a>
   </dialog>
 </body>
 </html>
