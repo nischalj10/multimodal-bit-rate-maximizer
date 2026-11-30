@@ -1,6 +1,6 @@
 # Gridpoint
 
-Select the highlighted square and speak its digit to measure human input throughput. [Play the hosted game](https://gridpoint-science.nischal-1fb.workers.dev).
+Select the highlighted square and speak its digit to measure human input throughput. [Play the hosted game](https://science.nisch.al).
 
 ## One scored run per grader
 

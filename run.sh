@@ -1,7 +1,7 @@
 #!/bin/sh
 set -eu
 cd "$(dirname "$0")"
-hosted_url='https://gridpoint-science.nischal-1fb.workers.dev'
+hosted_url='https://science.nisch.al'
 case "${1:-}" in
   --click-only) ;;
   ""|--local)
