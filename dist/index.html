@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f3f4ed">
+  <meta name="description" content="Play a 60-second target selection game and measure your input bit rate on a responsive 35 by 35 grid.">
+  <title>Gridpoint — Bit rate test</title>
+  <link rel="icon" type="image/svg+xml" href="./mark.svg">
+  <link rel="stylesheet" href="./style.css?v=10">
+  <script type="module" src="./game.js?v=10"></script>
+</head>
+<body data-phase="practice" data-mode="voice">
+  <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 10a9 9 0 1 1 1.6 7M3 4v6h6m3-3v5l3 2"/></symbol>
+    <symbol id="i-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M9.6 9a2.6 2.6 0 0 1 5 .8c0 1.9-2.6 2-2.6 4m0 2.9h.01"/></symbol>
+    <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5m6 0h5v5m0 6v5h-5m-6 0H4v-5"/></symbol>
+    <symbol id="i-fold" viewBox="0 0 24 24"><path d="M9 4v5H4m16 0h-5V4m0 16v-5h5M4 15h5v5"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="m7 4 13 8-13 8z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-mic" viewBox="0 0 24 24"><rect x="9" y="2" width="6" height="12" rx="3"/><path d="M5 10a7 7 0 0 0 14 0m-7 7v4m-4 0h8"/></symbol>
+    <symbol id="i-timer" viewBox="0 0 24 24"><circle cx="12" cy="14" r="7.5"/><path d="M9 3h6m-3 0v3m5.5 2 2-2M12 10v4l2 1"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6"/></symbol>
+    <symbol id="i-x" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12m-5-5 5 5 5-5M4 16v4h16v-4"/></symbol>
+  </svg>
+  <main class="workspace">
+    <div class="rail">
+      <header class="mast">
+        <div class="mast-inner">
+          <div class="identity"><img src="./mark.svg" alt="" width="33" height="33"><span class="wordmark">Gridpoint</span></div>
+          <nav aria-label="Game information">
+            <button type="button" class="nav-link" id="help-open"><svg class="icon"><use href="#i-help"/></svg><span>How to play</span></button>
+            <button type="button" class="nav-link" id="history-open"><svg class="icon"><use href="#i-history"/></svg><span>History</span></button>
+          </nav>
+        </div>
+      </header>
+      <section class="play-tools" aria-label="Run controls">
+        <div class="arena-head">
+          <h1 id="arena-title">Target grid</h1>
+          <span class="phase"><i aria-hidden="true"></i><span id="phase-text">Setup</span></span>
+          <span class="compact-metrics"><span id="mini-rate">0.00</span> bps <b>·</b> <span id="mini-time">1:00</span></span>
+          <button type="button" id="focus-mode" class="arena-icon" title="Expand grid" aria-label="Expand grid" aria-pressed="false"><svg class="icon"><use id="focus-icon" href="#i-expand"/></svg></button>
+        </div>
+        <div class="arena-foot" id="run-controls">
+          <div id="field-feedback" role="status"><span class="swatch" aria-hidden="true"></span><span id="feedback-text">Say the digit as you aim, then click.</span></div>
+        </div>
+        <div class="voice-bar" id="voice-bar" hidden>
+          <span class="cue-chip" id="say-cue" hidden>Say <b id="cue-symbol"></b></span>
+          <button type="button" id="mic-control">Enable practice mic</button>
+          <button type="button" id="save-practice-audio" hidden>Save last practice clip</button>
+          <span id="voice-status" aria-live="polite">Mic required</span>
+        </div>
+      </section>
+      <aside aria-label="Run dashboard">
+        <section class="panel monitor" aria-labelledby="monitor-title">
+          <div class="card-heading"><h2 id="monitor-title">Run monitor</h2><span class="timer" title="Time remaining"><svg class="icon"><use href="#i-timer"/></svg><span id="time-left">1:00</span></span></div>
+          <h3 class="measure-label" id="metric-label">Bit rate</h3>
+          <div class="rate"><strong id="rate">0.00</strong><span>bits/s</span></div>
+          <figure class="plot" aria-label="Bit rate over the 60-second run">
+            <svg viewBox="0 0 240 49" preserveAspectRatio="none" aria-hidden="true">
+              <path class="guides" d="M0 4H240M0 24H240M0 45H240"/>
+              <path id="plot-fill"/><path id="plot-line" d="M0 45"/>
+            </svg>
+            <figcaption><span>0 s</span><span>60 s</span></figcaption>
+          </figure>
+          <dl class="counts">
+            <div><dt><i class="count-dot hit"></i>Correct</dt><dd id="correct">0</dd></div>
+            <div><dt><i class="count-dot miss"></i>Errors</dt><dd id="errors">0</dd></div>
+          </dl>
+        </section>
+        <section class="panel controls" aria-labelledby="controls-title">
+          <h2 id="controls-title">Input settings</h2>
+          <fieldset id="mode-field"><legend>Experiment</legend>
+            <div class="segmented mode-choices">
+              <label><input type="radio" name="experiment" value="click"><span>Click only</span></label>
+              <label><input type="radio" name="experiment" value="voice" checked><span>Click + digits</span></label>
+            </div>
+          </fieldset>
+          <p class="voice-note" id="voice-note" hidden>Say the whole digit while its tile is lit, then click. The next tile appears immediately.</p>
+          <label class="audio-setting" id="audio-setting" hidden><input type="checkbox" id="save-audio" checked><span>Save raw audio for private review<small id="storage-detail">Timed runs save automatically. You and ChatGPT can replay each click.</small></span></label>
+          <label class="audio-setting" id="tail-setting" hidden><input type="checkbox" id="audio-tail"><span>Experimental +400 ms audio tail<small>Shifts speech windows past each click. Leave off for the assignment.</small></span></label>
+          <fieldset id="growth-field"><legend>Hover growth</legend>
+            <div class="segmented growth-choices">
+              <label><input type="radio" name="growth" value="1"><span>Off</span></label>
+              <label><input type="radio" name="growth" value="1.2"><span>+20%</span></label>
+              <label><input type="radio" name="growth" value="1.6" checked><span>+60%</span></label>
+              <label><input type="radio" name="growth" value="1.8"><span>+80%</span></label>
+            </div>
+          </fieldset>
+        </section>
+        <details class="panel attempt-log" id="attempt-log" hidden><summary>Selection log <span id="attempt-count"></span></summary><ol id="attempt-list" aria-label="Selections, newest first"></ol></details>
+        <div class="configuration"><span>Grid <b>35 × 35</b></span><i></i><span>Choices <b id="choice-count">12,250</b></span></div>
+      </aside>
+    </div>
+    <section class="arena" aria-labelledby="arena-title" id="arena">
+      <div class="field-wrap">
+        <div class="axis axis-x" aria-hidden="true"></div><div class="axis axis-y" aria-hidden="true"></div>
+        <div class="field" id="field" tabindex="-1" data-masked="true" role="group" aria-label="35 by 35 target grid" aria-describedby="field-keys target-desc">
+          <canvas id="grid-lines" aria-hidden="true"></canvas>
+          <canvas id="marks" aria-hidden="true"></canvas>
+          <div class="veil" id="veil">
+            <div class="mic-gate" id="mic-gate" data-state="required">
+              <svg class="icon gate-icon" aria-hidden="true"><use href="#i-mic"/></svg>
+              <h2 id="mic-title">Microphone required</h2>
+              <p id="mic-detail" role="status">Enable your mic to start the three-second countdown.</p>
+              <div id="gate-actions"><button type="button" class="start" id="start" aria-describedby="mic-detail"><svg class="icon" aria-hidden="true"><use href="#i-play"/></svg><span id="start-text">Enable mic &amp; start</span></button></div>
+            </div>
+            <div class="countdown" id="countdown" hidden><span>Get ready</span><strong id="count">3</strong></div>
+            <div class="result" id="result" hidden>
+              <div class="finish-mark"><svg class="icon"><use href="#i-check"/></svg></div>
+              <h2 id="result-title">Run complete</h2>
+              <div class="final-value"><strong id="final-rate">0.00</strong><span>bits/s</span></div>
+              <dl><div><dt>Choices (N)</dt><dd id="final-n">1,225</dd></div><div><dt>Correct (S<sub>c</sub>)</dt><dd id="final-correct">0</dd></div><div><dt>Errors (S<sub>i</sub>)</dt><dd id="final-errors">0</dd></div></dl>
+              <p id="result-note" hidden></p>
+              <p class="recording-status" id="voice-recognition" hidden></p>
+              <p class="recording-status" id="recording-status" role="status" hidden></p>
+              <button type="button" class="data-button" id="review-last" hidden>Review audio</button>
+              <button type="button" class="data-button" id="retry-clips" hidden>Retry ungraded clips</button>
+              <button type="button" class="data-button" id="download-last"><svg class="icon"><use href="#i-download"/></svg>Save run data</button>
+              <button type="button" class="practice-link" id="practice-again">Back to practice</button>
+            </div>
+          </div>
+        </div>
+      </div>
+      <p class="sr" id="field-keys">Use a mouse or tap the lit square. You can also slide on touch and lift to select. With the grid focused, use arrow keys to aim and Enter to select.</p>
+      <p class="sr" id="target-desc"></p>
+    </section>
+  </main>
+
+  <dialog id="help" aria-labelledby="help-title">
+    <div class="dialog-head"><h2 id="help-title">How to play</h2><button class="close" type="button" aria-label="Close help"><svg class="icon"><use href="#i-x"/></svg></button></div>
+    <p>Click the lime square. On a touchscreen, tap it or slide to aim and lift to select. In Click only, a miss leaves the target in place.</p>
+    <p>In Click + digits, choose “Enable mic &amp; start” and allow microphone access if prompted. The countdown waits for a live input. To practice first, choose “Enable practice mic.” Say the number on the lime tile as you aim, then click it. Say “zero” for 0. Every click draws the next tile immediately. A hit requires the correct cell and spoken digit.</p>
+    <p>In the assignment setting, each speech window opens with its tile and closes when you click. Finish saying the digit before clicking. The selection log shows the cell result immediately and adds the recognized digit when it arrives. While speech is pending, the live bit-rate range shows what those selections could score. The final calculation uses exactly 60 seconds.</p>
+    <p>A click with silence or no recognized digit scores a miss. A decoder failure also counts as a miss and is flagged separately. A retry uses the same recorded input. For the grading panel, each person practices briefly, then plays one scored run. Average the three final rates.</p>
+    <p>Gemini receives the submitted clips for grading. Optional audio review lets you replay or download saved clips under History → Audio recordings. The public grader site stores optional recordings in your browser.</p>
+    <p>Hover over any cell for 40 ms to expand it. The inner square shows its original size. The outer frame shows the full clickable area. Choose Off, +20%, +60%, or +80% under Hover growth to change how much wider and taller the cell gets.</p>
+    <h3>Scoring a run</h3>
+    <p>Each net hit is worth 10.26 bits in Click only and 13.58 bits in Click + digits. The 35 × 35 grid and ten spoken digits give 12,250 possible targets.</p>
+    <div class="formula">bps = log₂(N − 1) × max(hits − errors, 0) / seconds</div>
+    <p class="dialog-small">Each target is an independent, uniform draw. The same cell can appear twice in a row. Completed runs and their data are saved in this browser.</p>
+    <a class="download-source" href="./gridpoint.zip" download><svg class="icon"><use href="#i-download"/></svg>Download game and launcher</a>
+  </dialog>
+  <dialog id="history" aria-labelledby="history-title">
+    <div class="dialog-head"><h2 id="history-title">Run history</h2><button class="close" type="button" aria-label="Close history"><svg class="icon"><use href="#i-x"/></svg></button></div>
+    <p class="history-note">Your last eight scored runs on this device.</p>
+    <button type="button" class="audio-action" id="recordings-open">Audio recordings</button>
+    <div id="history-list"></div>
+  </dialog>
+  <dialog id="recordings" aria-labelledby="recordings-title">
+    <div class="dialog-head"><h2 id="recordings-title">Audio recordings</h2><button class="close" type="button" aria-label="Close recordings"><svg class="icon"><use href="#i-x"/></svg></button></div>
+    <p id="audio-message" role="status"></p>
+    <label class="audio-label" id="run-picker" hidden>Recording<select id="recorded-run"></select></label>
+    <button type="button" class="audio-action" id="more-recordings" hidden>Older recordings</button>
+    <div id="audio-review" hidden>
+      <label class="audio-label">Click<select id="recorded-click"></select></label>
+      <p class="clip-details" id="clip-details"></p>
+      <audio id="clip-player" controls preload="none" aria-label="Original audio for this click"></audio>
+      <div class="recording-actions"><a id="download-recording" download>Download full WAV</a><button id="retry-audio-save" type="button" hidden>Retry save</button><button type="button" id="delete-recording">Delete recording</button></div>
+    </div>
+  </dialog>
+</body>
+</html>
