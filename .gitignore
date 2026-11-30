@@ -1,0 +1,7 @@
+/dist/server/
+/.gridpoint-recordings/
+/.env
+/.env.*
+/.dev.vars
+/.dev.vars.*
+/node_modules/
