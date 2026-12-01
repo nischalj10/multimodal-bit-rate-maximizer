@@ -73,9 +73,7 @@ test('practice and scored audio are privately archived through the public write-
     const report = {startedAt,recordingId:id,settings:{mode:'voice',saveAudio:true,sessionKind:kind},
       N:12250,t:60,Sc:1,Si:0,bps:Math.log2(12249)/60,pending:0,ungraded:0,
       attempts:[{id:0,targetSymbol:'7',targetCell:99,chosenCell:99,atMs:900,clipStartMs:0,clipEndMs:1300,correct:true}]};
-    const notices = [];
-    await saveRecording(report,new Map([[0,wav]]),kind,text=>notices.push(text));
-    assert.equal(notices.at(-1),'Audio saved privately.');
+    await saveRecording(report,new Map([[0,wav]]),kind);
     const entries = [...values.entries()].filter(([key])=>key.includes(id));
     assert.equal(entries.length,1);
     const {bytes,metadata} = entries[0][1];

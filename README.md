@@ -15,7 +15,7 @@ Play the game online @ [GridSpeak](https://science.nisch.al).
 
 # Running locally
 - `./run.sh` opens the frontend on localhost. Connects to the hosted backend with GEMINI API KEY.
-- `./run.sh --local` uses your own GEMINI_API_KEY
+- `./run.sh --local --gemini-api-key='YOUR_KEY'` runs the backend locally with your Gemini API key. If you already set `GEMINI_API_KEY`, just run `./run.sh --local`.
 
 
 # Motivations & Development Process

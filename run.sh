@@ -2,7 +2,34 @@
 set -eu
 cd "$(dirname "$0")"
 hosted_url='https://science.nisch.al'
-case "${1:-}" in
+usage() {
+  echo "Usage: ./run.sh [--local [--gemini-api-key=KEY] | --hosted | --click-only]" >&2
+  exit 2
+}
+launch_mode=''
+local_api_key=''
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --local|--hosted|--click-only)
+      [ -z "$launch_mode" ] || usage
+      launch_mode=$1 ;;
+    --gemini-api-key|--gemini-api-key=*)
+      [ -z "$local_api_key" ] || usage
+      if [ "$1" = --gemini-api-key ]; then
+        shift
+        case "${1:-}" in ''|--*) usage ;; esac
+        local_api_key=$1
+      else
+        local_api_key=${1#*=}
+        [ -n "$local_api_key" ] || usage
+      fi ;;
+    *) usage ;;
+  esac
+  shift
+done
+if [ -n "$local_api_key" ] && [ "$launch_mode" != --local ]; then usage; fi
+
+case "$launch_mode" in
   --click-only) ;;
   --hosted)
     echo "Play at $hosted_url"
@@ -15,17 +42,17 @@ case "${1:-}" in
       echo "Local voice play requires Node.js 20 or newer. Use ./run.sh --hosted to play in your browser." >&2
       exit 1
     fi
-    if [ "${1:-}" != --local ]; then
+    if [ "$launch_mode" != --local ]; then
       echo "Serving the game locally. Speech grading and session recordings use $hosted_url."
       exec node server/local.mjs --hosted-backend
     fi
-    if [ -z "${GEMINI_API_KEY:-}" ]; then
-      echo "Set GEMINI_API_KEY for local grading, or run ./run.sh to use hosted grading." >&2
+    if [ -z "${local_api_key:-${GEMINI_API_KEY:-}}" ]; then
+      echo "Supply --gemini-api-key=KEY or set GEMINI_API_KEY for local grading." >&2
       exit 1
     fi
     if [ ! -f dist/gridspeak.zip ] && command -v python3 >/dev/null 2>&1; then python3 server/build.py; fi
+    if [ -n "$local_api_key" ]; then export GEMINI_API_KEY="$local_api_key"; fi
     exec node server/local.mjs ;;
-  *) echo "Usage: ./run.sh [--local | --hosted | --click-only]" >&2; exit 2 ;;
 esac
 exec python3 - <<'PY'
 from functools import partial

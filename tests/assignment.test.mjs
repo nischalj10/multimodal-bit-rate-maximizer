@@ -60,6 +60,7 @@ test('the public grader has a fixed setup, a short guide, practice, and no recor
   assert.match(markup,/The next target appears automatically/);
   for (const image of ['guide-find.png','guide-zero.png','guide-next.png']) assert.ok(markup.includes('src="./'+image+'"'));
   assert.match(markup,/<h2 id="monitor-title">Run monitor<\/h2>/);
+  assert.doesNotMatch(markup,/id="recording-status"|audio saved privately/i);
   assert.doesNotMatch(markup,/class="play-tools"|id="say-cue"|id="cue-symbol"|id="voice-status"|stores the audio privately/);
   assert.doesNotMatch(markup,/History|Experimental|Input settings|audio-tail|practice-timing|other-timing|fixed400|name="growth"/);
 });

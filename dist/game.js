@@ -1,6 +1,6 @@
 import { SIDE, DURATION, SETTLE_MS, DEFAULT_GROWTH, Aim, Round, cellAt, cellBounds, score, voiceRecognition } from './engine.mjs?v=13';
 import { openMicrophone, DecoderQueue } from './voice.mjs?v=13';
-import { initRecordings, newRecordingId, saveRecording } from './recording-ui.mjs?v=15';
+import { initRecordings, newRecordingId, saveRecording } from './recording-ui.mjs?v=16';
 
 const el = id => document.getElementById(id);
 const field = el('field');
@@ -362,7 +362,6 @@ function tick() {
     if (round.voice && round.options.saveAudio) {
       round.recordingId = newRecordingId(round.startedAt);
       audioCaptures.set(round,new Map());
-      el('recording-status').textContent='';
     }
     setPhase('running');
     setFeedback('');
@@ -430,7 +429,6 @@ function showResult() {
   el('result-note').textContent = waiting ? round.pending + ' clips pending. The timer stopped at 60 s.' : notices.join(' ');
   el('retry-clips').hidden = waiting || !failedClips.size;
   el('download-last').hidden = el('practice-again').hidden = waiting;
-  el('recording-status').hidden = !round.recordingId;
   el('result-start').hidden = waiting || round.options.sessionKind !== 'practice';
   el('practice-again').textContent = round.options.sessionKind === 'practice' ? 'Practice again' : 'Back to start';
 }
@@ -442,11 +440,8 @@ async function archiveRound(owner) {
   await Promise.all(Array.from(captures,async ([id,clip])=>{
     try { const blob = await clip; if (blob) blobs.set(id,blob); } catch { /* A capture failure has no WAV to save. */ }
   }));
-  const notice=text=>{ if(round===owner) {
-    el('recording-status').textContent=text;
-  } };
-  try { await saveRecording(owner.report(),blobs,owner.options.sessionKind,notice); }
-  catch { notice('Could not prepare the audio recording.'); }
+  try { await saveRecording(owner.report(),blobs,owner.options.sessionKind); }
+  catch (error) { console.warn('Could not prepare the session recording.', error); }
 }
 
 function finishReport() {

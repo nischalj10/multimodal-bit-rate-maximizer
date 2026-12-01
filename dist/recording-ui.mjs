@@ -24,7 +24,7 @@ function outbox(action, mode = 'readonly') {
   }));
 }
 
-function upload(entry, notify) {
+function upload(entry) {
   pending.set(entry.key, entry);
   const job = uploads.then(async () => {
     if (!pending.has(entry.key)) return;
@@ -37,25 +37,22 @@ function upload(entry, notify) {
         if (!reply.ok) throw Error('Audio upload failed');
         pending.delete(entry.key);
         await outbox(s => s.delete(entry.key),'readwrite').catch(() => {});
-        notify?.('Audio saved privately.');
         return;
       } catch {
         if (attempt < 2) await new Promise(resolve => setTimeout(resolve, 1200 * (attempt + 1)));
       }
     }
-    notify?.('Audio upload is pending. Reconnect to finish saving.');
   });
   uploads = job.catch(() => {});
   return job;
 }
 
-export async function saveRecording(report, blobs, kind, notify) {
-  if (!blobs.size) { notify?.('No submitted audio.'); return; }
+export async function saveRecording(report, blobs, kind) {
+  if (!blobs.size) return;
   const id = report.recordingId;
   const entry = {key:[id,report.pending,report.ungraded].join('/'), id, blob:makeRecording(report,blobs,kind)};
-  notify?.('Saving audio…');
   await outbox(s => s.put(entry), 'readwrite').catch(() => {});
-  return upload(entry,notify);
+  return upload(entry);
 }
 
 export function initRecordings() {
