@@ -16,7 +16,7 @@ The second lever is how fast and accurate the game can make each trail. This can
 2. Clever interaction design 
 3. Making the game for immersive/ fun
 
-A lot of current attempts at building such a game explore one or several of these techniques. Typical examples like typing alphabets as they show up on a screen leverage the familiar keyboard input modality but only maximise score for a fraction of population who are fast typers. Other attempts make it an immersive game like experience where the player gets a more fun reward for doing right trials. 
+A lot of current attempts at building such a game explore one or several of these techniques. Typical examples like typing alphabets as they show up on a screen leverage the familiar keyboard input modality but only maximise score for a fraction of population who are fast typers. Other attempts make it an immersive game like experience where the player gets a more fun reward for doing right trials. Webgrid by Neuralink maximises N beacause of grid-based layout but leaves bit-rate gains on the table by using just one input modality (touch/mouse).
 
 I have not found examples that use leverage innate multi-sensory coordinations that humans are naturally good at (like driving while speaking with co-passengers) or doing mettings while actively taking notes.
 
