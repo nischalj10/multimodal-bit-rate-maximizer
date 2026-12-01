@@ -7,8 +7,8 @@
   <meta name="description" content="Play a 60-second target selection game and measure your input bit rate on a responsive 35 by 35 grid.">
   <title>GridSpeak — Bit rate test</title>
   <link rel="icon" type="image/svg+xml" href="./mark.svg">
-  <link rel="stylesheet" href="./style.css?v=12">
-  <script type="module" src="./game.js?v=12"></script>
+  <link rel="stylesheet" href="./style.css?v=13">
+  <script type="module" src="./game.js?v=13"></script>
 </head>
 <body data-phase="setup" data-mode="voice">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -40,7 +40,7 @@
           <button type="button" id="focus-mode" class="arena-icon" title="Expand grid" aria-label="Expand grid" aria-pressed="false"><svg class="icon"><use id="focus-icon" href="#i-expand"/></svg></button>
         </div>
         <div class="arena-foot" id="run-controls">
-          <div id="field-feedback" role="status"><span class="swatch" aria-hidden="true"></span><span id="feedback-text">Say the digit as soon as you see it, then click the square.</span></div>
+          <div id="field-feedback" role="status"><span class="swatch" aria-hidden="true"></span><span id="feedback-text">Say the digit as you click or tap its square.</span></div>
         </div>
         <div class="voice-bar" id="voice-bar" hidden>
           <span class="cue-chip" id="say-cue" hidden>Say <b id="cue-symbol"></b></span>
@@ -77,26 +77,16 @@
           <canvas id="grid-lines" aria-hidden="true"></canvas>
           <canvas id="marks" aria-hidden="true"></canvas>
           <div class="veil" id="veil">
-            <div class="mic-gate" id="mic-gate" data-state="required">
+            <div class="mic-gate" id="mic-gate" data-state="required" hidden>
               <svg class="icon gate-icon" aria-hidden="true"><use href="#i-mic"/></svg>
-              <h2 id="mic-title">How to play</h2>
-              <ul class="steps" id="walkthrough">
-                <li>Find the lime square.</li>
-                <li class="voice-guide"><strong id="walk-voice">Say its digit as soon as you see it.</strong> Say “zero” for 0.</li>
-                <li id="walk-click">Then click or tap the square. Repeat.</li>
-              </ul>
+              <h2 id="mic-title">Ready to play?</h2>
               <p id="mic-detail" role="status">Practice and scored runs each last 60 seconds.</p>
               <p class="mic-notice voice-guide">Gemini grades your digit clips. The game owner stores the audio privately.</p>
-              <label class="timing-picker voice-guide" id="timing-picker">Practice timing
-                <select id="practice-timing">
-                  <option value="fixed400">Fixed · 400 ms</option>
-                  <option value="pause">Pause-based</option>
-                </select>
-              </label>
               <div id="gate-actions">
-                <button type="button" class="start" id="practice-start">Start 60s practice</button>
-                <button type="button" class="secondary-start" id="start">Start scored run</button>
+                <button type="button" class="start" id="practice-start" disabled>Start 60s practice</button>
+                <button type="button" class="secondary-start" id="start" disabled>Start scored run</button>
               </div>
+              <a class="download-source" id="source-link" href="./gridspeak.zip" download><svg class="icon" aria-hidden="true"><use href="#i-download"/></svg>Download game and launcher</a>
             </div>
             <div class="countdown" id="countdown" hidden><span>Get ready</span><strong id="count">3</strong></div>
             <div class="result" id="result" hidden>
@@ -104,15 +94,13 @@
               <h2 id="result-title">Run complete</h2>
               <div class="final-value"><strong id="final-rate">0.00</strong><span>bits/s</span></div>
               <dl><div><dt>Choices (N)</dt><dd id="final-n">12,250</dd></div><div><dt>Correct (S<sub>c</sub>)</dt><dd id="final-correct">0</dd></div><div><dt>Errors (S<sub>i</sub>)</dt><dd id="final-errors">0</dd></div></dl>
-              <p id="result-timing" class="recording-status" hidden></p>
               <p id="result-note" hidden></p>
               <p class="recording-status" id="voice-recognition" hidden></p>
               <p class="recording-status" id="recording-status" role="status" hidden></p>
               <button type="button" class="data-button" id="retry-clips" hidden>Retry ungraded clips</button>
               <button type="button" class="data-button" id="download-last"><svg class="icon"><use href="#i-download"/></svg>Save run data</button>
-              <button type="button" class="practice-link" id="other-timing" hidden>Try the other timing</button>
               <button type="button" class="practice-link" id="practice-again">Back to start</button>
-              <button type="button" class="start" id="result-start" hidden>Start scored run</button>
+              <button type="button" class="start" id="result-start" hidden disabled>Start scored run</button>
             </div>
           </div>
         </div>
@@ -123,15 +111,33 @@
   </main>
 
   <dialog id="help" aria-labelledby="help-title">
-    <div class="dialog-head"><h2 id="help-title">How to play</h2><button class="close" type="button" aria-label="Close help"><svg class="icon"><use href="#i-x"/></svg></button></div>
-    <ul class="steps help-steps">
-      <li>Find the lime square.</li>
-      <li class="voice-guide"><strong id="help-voice">Say the digit as soon as you see it.</strong> Say “zero” for 0.</li>
-      <li id="help-click">Then click or tap that square. The next target appears immediately.</li>
-      <li class="voice-guide">Both the square and digit must match. Errors lower your score.</li>
-      <li>Practice for 60 seconds, then play one 60-second scored run.</li>
-    </ul>
-    <a class="download-source" href="./gridspeak.zip" download><svg class="icon"><use href="#i-download"/></svg>Download game and launcher</a>
+    <div class="guide-head">
+      <h2 id="help-title">How to play</h2>
+      <span id="guide-progress">1 of 3</span>
+      <button class="close" id="guide-close" type="button" aria-label="Close guide" hidden><svg class="icon" aria-hidden="true"><use href="#i-x"/></svg></button>
+    </div>
+    <article id="guide-find" tabindex="-1" aria-labelledby="guide-find-title" aria-describedby="guide-progress">
+      <div class="guide-image"><img src="./guide-find.png" width="720" height="288" alt="A single lime square on the dark grid."></div>
+      <h3 id="guide-find-title">Find the lime square</h3>
+      <p class="voice-guide">Look for the lit square. There’s a digit inside it.</p>
+      <p class="click-guide">Look for the one square lit up on the grid.</p>
+    </article>
+    <article id="guide-zero" tabindex="-1" aria-labelledby="guide-zero-title" aria-describedby="guide-progress" hidden>
+      <div class="guide-image"><img src="./guide-zero.png" width="720" height="288" alt="Close-up of the lime target showing 0."><span class="speech-example voice-guide" aria-hidden="true">“zero”</span></div>
+      <h3 id="guide-zero-title"><span class="voice-guide">Say it as you click</span><span class="click-guide">Click or tap the square</span></h3>
+      <p class="voice-guide">See <strong>0</strong>? Say <strong>“zero”</strong> out loud as you click or tap that square.</p>
+      <p class="click-guide">Put the pointer or your finger on the lit square and select it.</p>
+    </article>
+    <article id="guide-repeat" tabindex="-1" aria-labelledby="guide-repeat-title" aria-describedby="guide-progress" hidden>
+      <div class="guide-image"><img src="./guide-next.png" width="720" height="288" alt="The next lime square appears near the top right."></div>
+      <h3 id="guide-repeat-title">Repeat with the next square</h3>
+      <p class="voice-guide">The next target appears automatically. Say its digit as you click or tap. Keep going for 60 seconds.</p>
+      <p class="click-guide">Each hit reveals the next target. Keep selecting the lit square for 60 seconds.</p>
+    </article>
+    <div class="guide-actions">
+      <button type="button" class="guide-back" id="guide-back" hidden>Back</button>
+      <button type="button" class="start" id="guide-next">Next</button>
+    </div>
   </dialog>
 </body>
 </html>

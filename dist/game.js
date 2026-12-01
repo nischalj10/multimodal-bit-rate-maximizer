@@ -1,5 +1,5 @@
-import { SIDE, DURATION, SETTLE_MS, DEFAULT_GROWTH, Aim, Round, cellAt, cellBounds, score, voiceRecognition } from './engine.mjs?v=12';
-import { openMicrophone, DecoderQueue } from './voice.mjs?v=12';
+import { SIDE, DURATION, SETTLE_MS, DEFAULT_GROWTH, Aim, Round, cellAt, cellBounds, score, voiceRecognition } from './engine.mjs?v=13';
+import { openMicrophone, DecoderQueue } from './voice.mjs?v=13';
 import { initRecordings, newRecordingId, saveRecording } from './recording-ui.mjs?v=12';
 
 const el = id => document.getElementById(id);
@@ -13,17 +13,10 @@ if (typeof location !== 'undefined' && ['127.0.0.1','localhost','[::1]'].include
     new URLSearchParams(location.search).get('mode') === 'click') {
   options.mode = 'click';
 }
-const timingName = mode => mode === 'pause' ? 'Pause-based' : 'Fixed · 400 ms';
-const timingPicker = el('practice-timing');
-timingPicker.value = typeof location !== 'undefined' && new URLSearchParams(location.search).get('practice') === 'pause' ? 'pause' : 'fixed400';
-function timingGuide(mode) {
-  const adaptive = mode === 'pause';
-  el('walk-voice').textContent = el('help-voice').textContent = adaptive ? 'Say the digit as you click its square.' : 'Say the digit as soon as you see it.';
-  el('walk-click').textContent = adaptive ? 'Move straight to the next square.' : 'Then click or tap the square. Repeat.';
-  el('help-click').textContent = adaptive ? 'Move straight to the next square. Your digit is graded after the click.' : 'Then click or tap that square. The next target appears immediately.';
-}
-timingPicker.addEventListener('change', () => timingGuide(timingPicker.value));
-timingGuide(timingPicker.value);
+const guide = el('help');
+const guideCards = [el('guide-find'), el('guide-zero'), el('guide-repeat')];
+let guideStep = 0;
+let guideComplete = false;
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const timeNow = () => performance.now();
 let phase = 'setup';
@@ -259,8 +252,6 @@ function setPhase(value) {
   phase = value;
   document.body.dataset.phase = phase;
   document.body.dataset.mode = options.mode;
-  const busy = ['running','countdown','settling'].includes(value);
-  el('help-open').disabled = busy;
   el('countdown').hidden = value !== 'countdown';
   el('result').hidden = !['finished','settling'].includes(value);
   voiceStatus();
@@ -301,16 +292,13 @@ function submit(now) {
   if (round.voice) {
     const owner = round;
     const attempt = owner.commitVoice(cell,point,inputType,aim.locked,now);
-    let clip;
-    if (owner.audioCutAlgorithm === 'pause') {
-      clip = mic.cutForClick(attempt.atMs).then(cut => {
-        attempt.clipStartMs = cut.startMs; attempt.clipEndMs = cut.endMs; attempt.cutReason = cut.reason;
-        return cut.blob;
-      });
-    } else if (attempt.clipEndMs > attempt.clipStartMs) {
-      clip = mic.cut(attempt.clipEndMs);
-    }
-    if (clip) audioCaptures.get(owner)?.set(attempt.id,clip);
+    const clip = mic.cutForClick(attempt.atMs).then(cut => {
+      attempt.clipStartMs = cut.startMs;
+      attempt.clipEndMs = cut.endMs;
+      attempt.cutReason = cut.reason;
+      return cut.blob;
+    });
+    audioCaptures.get(owner)?.set(attempt.id,clip);
     gradeClip(owner,attempt,clip);
     updateAttempt(attempt);
     setFeedback('#' + (attempt.id+1) + (attempt.chosenCell === attempt.targetCell ? ' · cell hit' : ' · cell missed') + ' · checking digit');
@@ -337,15 +325,13 @@ function setup() {
   clearAim();
   setPhase('setup');
   updateReadout(0);
-  setFeedback(round.voice ? 'Say the digit, then click its square.' : 'Select the lime tile.');
+  setFeedback(round.voice ? 'Say the digit as you click or tap its square.' : 'Select the lime tile.');
   schedulePaint();
 }
 
 async function start(kind) {
-  if (!['setup','finished'].includes(phase) || openingMic()) return;
+  if (!guideComplete || guide.open || !['setup','finished'].includes(phase) || openingMic()) return;
   selectedKind = kind;
-  options.audioCutAlgorithm = kind === 'practice' && timingPicker.value === 'pause' ? 'pause' : 'fixed400';
-  timingGuide(options.audioCutAlgorithm);
   if (options.mode === 'voice') {
     const originalRound = round;
     if (!micReady() && !await acquireMic()) return;
@@ -380,7 +366,7 @@ function tick() {
       el('recording-status').textContent='';
     }
     setPhase('running');
-    setFeedback(round.voice ? (round.audioCutAlgorithm === 'pause' ? 'Say the digit as you click its square.' : 'Say the digit, then click its square.') : 'Select the lime tile.');
+    setFeedback(round.voice ? 'Say the digit as you click or tap its square.' : 'Select the lime tile.');
     logGeometry(now);
     updateAim(now);
     schedulePaint();
@@ -431,10 +417,6 @@ function showResult() {
   el('final-correct').textContent = round.correct;
   el('final-errors').textContent = round.errors;
   el('final-n').textContent = round.N.toLocaleString('en-US');
-  el('result-timing').hidden = !round.voice || round.options.sessionKind !== 'practice';
-  el('result-timing').textContent = timingName(round.audioCutAlgorithm) + ' practice';
-  el('other-timing').hidden = waiting || !round.voice || round.options.sessionKind !== 'practice';
-  el('other-timing').textContent = 'Try ' + (round.audioCutAlgorithm === 'pause' ? 'fixed 400 ms' : 'pause-based') + ' practice';
   const recognition = el('voice-recognition');
   recognition.hidden = !round.voice || waiting;
   if (!recognition.hidden) {
@@ -483,17 +465,15 @@ function voiceStatus() {
   const gate = phase === 'setup';
   const interrupted = phase === 'running' && Boolean(round.interruption);
   el('phase-text').textContent = {setup:'Ready', countdown:'Get ready', running:selectedKind === 'practice' ? 'Practice' : 'Scored run', settling:'Grading', finished:'Finished'}[phase];
-  el('mic-gate').hidden = !gate && !interrupted;
-  el('timing-picker').hidden = !visible || !gate;
-  timingPicker.disabled = opening || !gate;
-  el('other-timing').disabled = opening;
-  el('walkthrough').hidden = el('gate-actions').hidden = interrupted;
-  el('start').disabled = el('practice-start').disabled = el('result-start').disabled = opening;
+  el('mic-gate').hidden = !guideComplete || (!gate && !interrupted);
+  el('gate-actions').hidden = el('source-link').hidden = interrupted;
+  el('start').disabled = el('practice-start').disabled = el('result-start').disabled = !guideComplete || guide.open || opening;
+  el('help-open').disabled = opening || !['setup','finished'].includes(phase);
   if (gate || interrupted) {
     el('mic-gate').dataset.state = interrupted || micError ? 'blocked' : opening ? 'checking' : 'ready';
-    el('mic-title').textContent = interrupted ? 'Microphone interrupted' : 'How to play';
+    el('mic-title').textContent = interrupted ? 'Microphone interrupted' : 'Ready to play?';
     el('mic-detail').textContent = interrupted ? 'Your selections count. The timer stops at 60 seconds.' :
-      micError || (opening ? (options.audioCutAlgorithm === 'pause' ? 'Preparing microphone and pause detection…' : 'Allow microphone access to start the countdown.') : 'Practice and scored runs each last 60 seconds.');
+      micError || (opening ? 'Preparing your microphone…' : 'Practice and scored runs each last 60 seconds.');
   }
   const canPlay = playable();
   field.dataset.masked = String(!canPlay);
@@ -506,7 +486,6 @@ function voiceStatus() {
   const control = el('mic-control');
   control.hidden = !live || phase !== 'running';
   const parts = [opening ? 'Waiting for microphone' : live ? 'Mic live' : micError ? 'Mic unavailable' : gate ? 'Mic required' : 'Mic off'];
-  if (phase === 'running' && selectedKind === 'practice') parts.push(timingName(round.audioCutAlgorithm));
   if (round.pending) parts.push(round.pending + ' pending');
   if (round.ungraded) parts.push(round.ungraded + ' ungraded');
   const text = parts.join(' · ');
@@ -591,7 +570,7 @@ async function acquireMic() {
       if (micRequest !== request) return;
       if (phase === 'running' && round.expired(timeNow())) finish();
       else stopVoice(message, true);
-    }, request.signal, options.audioCutAlgorithm);
+    }, request.signal, round.audioCutAlgorithm);
     if (micRequest !== request) { await device.close(); return false; }
     if (!device.isLive()) { await device.close(); throw Error(inactiveMic); }
     mic = device;
@@ -682,11 +661,6 @@ field.addEventListener('keydown', event => {
 el('practice-start').addEventListener('click', () => start('practice'));
 el('start').addEventListener('click', () => start('timed'));
 el('result-start').addEventListener('click', () => start('timed'));
-el('other-timing').addEventListener('click', () => {
-  if (phase !== 'finished' || round.options.sessionKind !== 'practice') return;
-  timingPicker.value = round.audioCutAlgorithm === 'pause' ? 'fixed400' : 'pause';
-  return start('practice');
-});
 el('practice-again').addEventListener('click', () => {
   if (round.options.sessionKind === 'practice') return start('practice');
   micError = '';
@@ -727,17 +701,49 @@ function download(run) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 el('download-last').addEventListener('click', () => download(latest));
-el('help-open').addEventListener('click', () => el('help').showModal());
-for (const dialog of document.querySelectorAll('dialog')) {
-  dialog.querySelector('.close').addEventListener('click', () => dialog.close());
-  dialog.addEventListener('click', event => {
-    if (event.target !== dialog) return;
-    const r = dialog.getBoundingClientRect();
-    if (event.clientX < r.left || event.clientX > r.right || event.clientY < r.top || event.clientY > r.bottom) dialog.close();
-  });
+function showGuideStep(step) {
+  guideStep = step;
+  for (const [index, card] of guideCards.entries()) card.hidden = index !== step;
+  el('guide-progress').textContent = (step + 1) + ' of ' + guideCards.length;
+  el('guide-back').hidden = step === 0;
+  el('guide-next').textContent = step === guideCards.length - 1 ? 'Ready to play' : 'Next';
+  guideCards[step].focus({preventScroll:true});
 }
+
+function openGuide() {
+  if (guide.open || openingMic() || !['setup','finished'].includes(phase)) return;
+  el('guide-close').hidden = !guideComplete;
+  guide.showModal();
+  showGuideStep(0);
+  voiceStatus();
+}
+
+function closeGuide() {
+  guide.close();
+  voiceStatus();
+}
+
+el('help-open').addEventListener('click', openGuide);
+el('guide-back').addEventListener('click', () => { if (guideStep > 0) showGuideStep(guideStep - 1); });
+el('guide-next').addEventListener('click', () => {
+  if (!guide.open) return;
+  if (guideStep < guideCards.length - 1) {
+    showGuideStep(guideStep + 1);
+    return;
+  }
+  const firstVisit = !guideComplete;
+  guideComplete = true;
+  closeGuide();
+  el(firstVisit ? 'practice-start' : 'help-open').focus();
+});
+el('guide-close').addEventListener('click', () => { if (guideComplete) closeGuide(); });
+guide.addEventListener('cancel', event => {
+  event.preventDefault();
+  if (guideComplete) closeGuide();
+});
 new ResizeObserver(resize).observe(field);
 window.addEventListener('resize', resize);
 initRecordings();
 resize();
 setup();
+openGuide();

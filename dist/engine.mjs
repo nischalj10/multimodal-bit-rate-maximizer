@@ -79,7 +79,8 @@ export class Round {
     this.startedAt = new Date().toISOString();
     this.options = { ...options };
     this.voice = options.mode === 'voice';
-    this.audioCutAlgorithm = options.audioCutAlgorithm === 'pause' ? 'pause' : 'fixed400';
+    this.audioCutAlgorithm = options.audioCutAlgorithm === 'fixed400' ? 'fixed400' : 'pause';
+    if (this.voice) this.options.audioCutAlgorithm = this.audioCutAlgorithm;
     this.audioCutDelayMs = this.voice && this.audioCutAlgorithm === 'fixed400' ? VOICE_CUT_DELAY_MS : null;
     this.N = this.voice ? TARGETS * SYMBOLS.length : TARGETS;
     this.pending = 0;

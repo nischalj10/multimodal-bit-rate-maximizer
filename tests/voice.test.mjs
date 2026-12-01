@@ -6,7 +6,7 @@ import { signalActivity, voiceAPI } from '../server/decision.mjs';
 
 test('a voice click advances immediately and its eventual decoder reply scores that click once', () => {
   const draws = [0, 0, 9, 10, 0, 0];
-  const round = new Round(true, 0, { mode: 'voice', growthFactor: 1.6 }, count => {
+  const round = new Round(true, 0, { mode: 'voice', growthFactor: 1.6, audioCutAlgorithm: 'fixed400' }, count => {
     assert.equal(count, TARGETS * SYMBOLS.length);
     return draws.shift();
   });
@@ -54,8 +54,8 @@ test('all 12,250 target choices correspond to distinct cell and digit pairs', ()
   assert.equal(new Round(false,0,{mode:'click'},() => 0).N,1225);
 });
 
-test('the 400 ms audio tail is clamped to the same deadline in both types of run', () => {
-  const round = new Round(true, 0, {mode:'voice'}, () => 0);
+test('the legacy 400 ms audio tail is clamped to the same deadline in both types of run', () => {
+  const round = new Round(true, 0, {mode:'voice',audioCutAlgorithm:'fixed400'}, () => 0);
   const first = round.commitVoice(0, null, 'mouse', false, DURATION-600);
   const second = round.commitVoice(0, null, 'mouse', false, DURATION-150);
   const third = round.commitVoice(0, null, 'mouse', false, DURATION-50);
@@ -66,7 +66,7 @@ test('the 400 ms audio tail is clamped to the same deadline in both types of run
   assert.equal(round.errors, 1);
   assert.equal(round.retryVoice(third), false);
   assert.equal(round.commitVoice(0, null, 'mouse', false, DURATION), null);
-  const practice = new Round(true, 0, {mode:'voice',sessionKind:'practice'}, () => 0);
+  const practice = new Round(true, 0, {mode:'voice',sessionKind:'practice',audioCutAlgorithm:'fixed400'}, () => 0);
   assert.equal(practice.commitVoice(0, null, 'mouse', false, 59900).clipEndMs, 60000);
   assert.equal(practice.commitVoice(0, null, 'mouse', false, 60200), null);
 });

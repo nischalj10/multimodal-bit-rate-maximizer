@@ -21,8 +21,8 @@ async function getVendor(name) {
   if (createHash('sha256').update(bytes).digest('hex') !== vendor[name].sha256) throw Error('Invalid pause detector file.');
   return bytes;
 }
-const types = { wasm:'application/wasm', onnx:'application/octet-stream', html:'text/html', css:'text/css', js:'text/javascript', mjs:'text/javascript', svg:'image/svg+xml', zip:'application/zip' };
-const files = new Set(['index.html','style.css','game.js','engine.mjs','voice.mjs','recording-file.mjs','recording-ui.mjs','audio-worklet.js','pcm.mjs','pause-cuts.mjs','pause-client.mjs','pause-worker.mjs','mark.svg','gridspeak.zip']);
+const types = { wasm:'application/wasm', onnx:'application/octet-stream', html:'text/html', css:'text/css', js:'text/javascript', mjs:'text/javascript', svg:'image/svg+xml', png:'image/png', zip:'application/zip' };
+const files = new Set(['index.html','style.css','game.js','engine.mjs','voice.mjs','recording-file.mjs','recording-ui.mjs','audio-worklet.js','pcm.mjs','pause-cuts.mjs','pause-client.mjs','pause-worker.mjs','mark.svg','guide-find.png','guide-zero.png','guide-next.png','gridspeak.zip']);
 const server = createServer(async (req,res) => {
   try {
     const url = new URL(req.url,'http://' + req.headers.host);

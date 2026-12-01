@@ -4,7 +4,7 @@ export function openPauseCutter(onError) {
   let nextId = 0, closed = false, readyResolve, readyReject, doneResolve, finishTimer;
   const ready = new Promise((resolve,reject) => { readyResolve = resolve; readyReject = reject; });
   const done = new Promise(resolve => { doneResolve = resolve; });
-  const readyTimer = setTimeout(() => fail('The pause detector took too long to load. Retry practice.'), 45000);
+  const readyTimer = setTimeout(() => fail('The pause detector took too long to load. Please retry.'), 45000);
   function close(error = Error('The pause detector closed before grading finished.')) {
     if (closed) return;
     closed = true; clearTimeout(readyTimer); clearTimeout(finishTimer);
@@ -16,10 +16,10 @@ export function openPauseCutter(onError) {
     if (closed) return;
     close(Error(message)); onError(message);
   }
-  worker.onerror = e => { e.preventDefault(); fail('The pause detector could not run. Retry practice.'); };
+  worker.onerror = e => { e.preventDefault(); fail('The pause detector could not run. Please retry.'); };
   worker.onmessage = ({data}) => {
     if (data.type === 'ready') { clearTimeout(readyTimer); readyResolve(); }
-    if (data.type === 'failed') fail('The pause detector stopped. Retry practice.');
+    if (data.type === 'failed') fail('The pause detector stopped. Please retry.');
     if (data.type === 'done') close();
     if (data.type === 'clip') {
       const req = pending.get(data.id);

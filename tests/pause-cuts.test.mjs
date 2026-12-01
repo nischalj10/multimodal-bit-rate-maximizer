@@ -28,7 +28,7 @@ test('an isolated click closes when its offline boundary becomes certain; the la
 });
 
 test('adaptive pending speech leaves a spatial hit unresolved; idle time continuously reduces the confirmed score', () => {
-  const round = new Round(true,0,{mode:'voice',sessionKind:'practice',audioCutAlgorithm:'pause'},()=>7);
+  const round = new Round(true,0,{mode:'voice',sessionKind:'practice'},()=>7);
   const first = round.commitVoice(0,null,'mouse',false,100);
   assert.equal(first.correct,null); assert.equal(round.errors,0);
   const pending = round.commitVoice(0,null,'mouse',false,290);
@@ -42,6 +42,7 @@ test('adaptive pending speech leaves a spatial hit unresolved; idle time continu
   round.resolveVoice(pending,{symbol:'7',audioActive:true,hasSpokenDigit:true});
   const report=round.report();
   assert.equal(report.audioCutAlgorithm,'pause');
+  assert.equal(report.settings.audioCutAlgorithm,'pause');
   assert.equal(report.audioCutDelayMs,undefined);
   assert.equal(report.t,DURATION/1000);assert.deepEqual([report.Sc,report.Si,report.pending],[2,0,0]);
 });

@@ -5,7 +5,7 @@ import { runInNewContext } from 'node:vm';
 import { DURATION, Round, SYMBOLS } from '../dist/engine.mjs';
 import { openMicrophone } from '../dist/voice.mjs';
 
-test('mic captures contiguous samples 400 ms after each click and drains precisely to the session deadline', async t => {
+test('the legacy fixed cutter captures contiguous samples 400 ms after each click and drains precisely to the session deadline', async t => {
   const rate = 16000;
   let frames = 0, device, Processor;
   const track = { readyState:'live', enabled:true, muted:false, stopped:false, stop() { this.stopped = true; this.readyState = 'ended'; } };
@@ -66,12 +66,12 @@ test('mic captures contiguous samples 400 ms after each click and drains precise
     Object.defineProperty(globalThis,key,{value,configurable:true});
     t.after(() => original ? Object.defineProperty(globalThis,key,original) : delete globalThis[key]);
   }
-  const mic = await openMicrophone(() => assert.fail('Unexpected disconnect'));
+  const mic = await openMicrophone(() => assert.fail('Unexpected disconnect'), undefined, 'fixed400');
   assert.equal(mic.isLive(),true);
   const origin = frames;
   mic.begin(DURATION);
   let draw = 0;
-  const round = new Round(true,0,{mode:'voice'},() => SYMBOLS.length * draw++);
+  const round = new Round(true,0,{mode:'voice',audioCutAlgorithm:'fixed400'},() => SYMBOLS.length * draw++);
   const click = at => {
     feedTo(origin + at*rate/1000);
     const attempt = round.commitVoice(round.target,null,'mouse',false,at);

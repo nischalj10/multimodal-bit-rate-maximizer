@@ -20,10 +20,12 @@ class Control {
   getBoundingClientRect() { return {width:0, height:0}; }
   getContext() { return {}; }
   focus() {}
+  showModal() { this.open = true; }
+  close() { this.open = false; this.send('close'); }
 }
 
 // Drive the shipped start button, game clock and recorder with a controllable input device.
-async function loadGame(t) {
+async function loadGame(t, completeGuide = true) {
   const controls = new Map(Array.from(html.matchAll(/ id="([^"]+)"/g), m => [m[1], new Control()]));
   const el = id => controls.get(id);
   el('gate-actions').append(el('start'));
@@ -46,11 +48,29 @@ async function loadGame(t) {
     createMediaStreamSource() { return {connect:node => node}; }
   }
   class Worklet {
-    constructor() { this.port = port = {postMessage:data => messages.push(data), close() {}}; }
+    constructor() {
+      const listeners = new Set();
+      this.port = port = {
+        postMessage(data) {
+          messages.push(data);
+          if (data.type === 'stop' || data.type === 'finish')
+            queueMicrotask(() => { for (const fn of listeners) fn({data:{type:'stopped'}}); });
+        },
+        addEventListener:(_,fn) => listeners.add(fn), removeEventListener:(_,fn) => listeners.delete(fn), close() {}
+      };
+    }
     connect(node) { return node; }
     disconnect() {}
   }
+  class PauseWorker {
+    constructor() { queueMicrotask(() => this.onmessage({data:{type:'ready'}})); }
+    postMessage(data) {
+      if (data.type === 'finish') queueMicrotask(() => this.onmessage({data:{type:'done'}}));
+    }
+    terminate() {}
+  }
   const globals = {
+    Worker:PauseWorker,
     document, window:Object.assign(new Control(),{AudioContext:Context}), AudioWorkletNode:Worklet,
     navigator:{mediaDevices:{getUserMedia:() => new Promise((resolve,reject) => requests.push({resolve,reject}))}},
     fetch:async () => ({ok:true,json:async () => ({configured:true})}),
@@ -66,6 +86,9 @@ async function loadGame(t) {
     t.after(() => original ? Object.defineProperty(globalThis,key,original) : delete globalThis[key]);
   }
   await import('../dist/game.js?mic-start-test=' + ++instance);
+  if (completeGuide) {
+    for (let i = 0; i < 3; i++) el('guide-next').send('click');
+  }
   return {
     el, body, requests, messages, get context() { return currentContext; },
     start:() => el('start').send('click'),
@@ -91,6 +114,41 @@ function assertWaiting(app) {
   assert.equal(app.el('field').dataset.masked,'true');
   assert.equal(app.el('time-left').textContent,'1:00');
 }
+
+test('all three guide cards precede every first start, including direct scored play', async t => {
+  const app = await loadGame(t,false);
+  const {el} = app;
+  assert.equal(el('help').open,true);
+  assert.equal(el('guide-close').hidden,true);
+  assert.equal(el('mic-gate').hidden,true);
+  for (const id of ['start','practice-start','result-start']) {
+    assert.equal(el(id).disabled,true);
+    await el(id).send('click');
+  }
+  let prevented = false;
+  el('help').send('cancel',{preventDefault:() => { prevented = true; }});
+  assert.equal(prevented,true);
+  el('guide-next').send('click');
+  assert.equal(el('guide-zero').hidden,false);
+  el('guide-back').send('click');
+  assert.equal(el('guide-find').hidden,false);
+  el('guide-next').send('click');
+  el('guide-next').send('click');
+  assert.equal(el('guide-repeat').hidden,false);
+  await app.practice();
+  assert.equal(el('mic-gate').hidden,true);
+  assert.equal(app.requests.length,0);
+  el('guide-next').send('click');
+  assert.equal(el('help').open,false);
+  assertWaiting(app);
+  assert.equal(el('start').disabled,false);
+  el('help-open').send('click');
+  assert.equal(el('guide-close').hidden,false);
+  await app.start();
+  assert.equal(app.requests.length,0);
+  el('guide-close').send('click');
+  assert.equal(el('start').disabled,false);
+});
 
 test('voice start waits for browser permission, capture frames and a live track, then runs the full countdown', async t => {
   const app = await loadGame(t);
@@ -180,6 +238,8 @@ test('practice and evaluation each require a live mic and have independent 60-se
   assert.equal(app.body.dataset.phase,'finished');
   assert.equal(app.el('result-title').textContent,'Practice complete');
   assert.equal(app.el('result-start').hidden,false);
+  assert.equal(app.messages.filter(m => m.type === 'begin')[0].streaming,true);
+  await flush();
   assert.equal(practiceTrack.readyState,'ended');
 
   const scored = app.el('result-start').send('click');
@@ -194,6 +254,8 @@ test('practice and evaluation each require a live mic and have independent 60-se
   assert.equal(app.el('errors').textContent,0);
   app.advance(60000);
   assert.equal(app.el('result-title').textContent,'Scored run complete');
+  assert.equal(app.messages.filter(m => m.type === 'begin')[1].streaming,true);
+  await flush();
   assert.equal(scoredTrack.readyState,'ended');
   assert.equal(app.el('result-start').hidden,true);
 });

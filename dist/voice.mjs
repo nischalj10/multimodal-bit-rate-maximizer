@@ -1,4 +1,4 @@
-import { openPauseCutter } from './pause-client.mjs';
+import { openPauseCutter } from './pause-client.mjs?v=2';
 import { pcm16k } from './pcm.mjs';
 
 export function toWave(pcm, fromRate) {
@@ -15,7 +15,7 @@ export function toWave(pcm, fromRate) {
   return new Blob([bytes], { type: 'audio/wav' });
 }
 
-export async function openMicrophone(onLost, signal, algorithm = 'fixed400') {
+export async function openMicrophone(onLost, signal, algorithm = 'pause') {
   const Context = window.AudioContext || window.webkitAudioContext;
   if (!Context || !navigator.mediaDevices?.getUserMedia) throw Error('Open the HTTPS game in a browser with microphone access.');
   const ctx = new Context({ latencyHint:'interactive' });
@@ -81,7 +81,7 @@ export async function openMicrophone(onLost, signal, algorithm = 'fixed400') {
     }
     track = stream.getAudioTracks()[0];
     if (!track || track.readyState !== 'live' || !track.enabled) throw Error('No active microphone. Select a connected input and retry.');
-    if (!(await config)?.configured) throw Error('The voice decoder is unavailable. Retry or choose Click only.');
+    if (!(await config)?.configured) throw Error('The voice decoder is unavailable. Please retry.');
     if (stopped) throw cancelled();
     if (ctx.state !== 'running') void ctx.resume().catch(() => {});
     if (algorithm === 'pause') {

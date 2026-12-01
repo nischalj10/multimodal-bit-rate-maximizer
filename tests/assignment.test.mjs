@@ -27,8 +27,8 @@ for (const factor of [1.2,1.6,1.8]) {
   });
 }
 
-test('assignment audio windows track fast target changes and pending score bounds contain all outcomes', () => {
-  const round = new Round(true,0,{mode:'voice'},() => 7);
+test('legacy fixed audio windows track fast target changes and pending score bounds contain all outcomes', () => {
+  const round = new Round(true,0,{mode:'voice',audioCutAlgorithm:'fixed400'},() => 7);
   const take = (cell,time) => round.commitVoice(cell,null,'mouse',false,time);
   const first=take(0,1000), second=take(0,1300), wrongCell=take(1,59000), last=take(0,59990);
   assert.deepEqual(round.attempts.map(a=>[a.clipStartMs,a.clipEndMs]),[[0,1400],[1400,1700],[1700,59400],[59400,60000]]);
@@ -56,9 +56,11 @@ test('the public grader has a fixed setup, a short guide, practice, and no recor
   assert.match(markup,/<title>GridSpeak/);
   assert.match(markup,/Start 60s practice/);
   assert.match(markup,/Start scored run/);
-  assert.match(markup,/Say the digit as soon as you see it/);
+  assert.match(markup,/Say <strong>“zero”<\/strong> out loud as you click or tap/);
+  assert.match(markup,/The next target appears automatically/);
+  for (const image of ['guide-find.png','guide-zero.png','guide-next.png']) assert.ok(markup.includes('src="./'+image+'"'));
   assert.match(markup,/stores the audio privately/);
-  assert.doesNotMatch(markup,/History|Experimental|Input settings|audio-tail|name="growth"/);
+  assert.doesNotMatch(markup,/History|Experimental|Input settings|audio-tail|practice-timing|other-timing|fixed400|name="growth"/);
 });
 
 test('an absent speech decision cannot earn a joint hit', () => {

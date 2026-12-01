@@ -12,7 +12,8 @@ types = {
     "audio-worklet.js": "text/javascript", "mark.svg": "image/svg+xml",
     "recording-file.mjs": "text/javascript", "recording-ui.mjs": "text/javascript",
 }
-files = [f"dist/{name}" for name in types] + [
+images = ("guide-find.png", "guide-zero.png", "guide-next.png")
+files = [f"dist/{name}" for name in (*types, *images)] + [
     "run.sh", "README.md", "package.json", "server/decision.mjs", "server/http.mjs", "server/local.mjs", "server/build.py",
     "server/recordings.mjs", "server/local-recordings.mjs", "server/vad-assets.json",
     "server/vendor-notices/onnxruntime.txt", "server/vendor-notices/silero.txt"
@@ -25,7 +26,9 @@ with ZipFile(dist / "gridspeak.zip", "w") as bundle:
         bundle.writestr(entry, (root/name).read_bytes(), compress_type=ZIP_DEFLATED)
 
 assets = {"/" + name: {"type": mime, "data": (dist/name).read_text()} for name, mime in types.items()}
-assets["/gridspeak.zip"] = {"type": "application/zip", "binary": True, "data": b64encode((dist/"gridspeak.zip").read_bytes()).decode()}
+for name in (*images, "gridspeak.zip"):
+    mime = "application/zip" if name.endswith(".zip") else "image/png"
+    assets["/" + name] = {"type": mime, "binary": True, "data": b64encode((dist/name).read_bytes()).decode()}
 server = dist / "server"
 server.mkdir(exist_ok=True)
 modules = ["dist/recording-file.mjs", "server/decision.mjs", "server/recordings.mjs", "server/http.mjs"]
