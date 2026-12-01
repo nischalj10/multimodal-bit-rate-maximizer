@@ -6,10 +6,12 @@ const pending = new Map();
 let database;
 let uploads = Promise.resolve();
 
-// This outbox contains only unfinished uploads captured under the current recording notice.
+// A local-only run must stay in its original outbox when a localhost port is reused.
 function outbox(action, mode = 'readonly') {
   database ??= new Promise((resolve, reject) => {
-    const open = indexedDB.open('gridspeak-pending-uploads-v1', 1);
+    const databaseName = document.body.dataset.hostedRelay === 'true'
+      ? 'gridspeak-hosted-relay-uploads-v1' : 'gridspeak-pending-uploads-v1';
+    const open = indexedDB.open(databaseName, 1);
     open.onupgradeneeded = () => open.result.createObjectStore('uploads', {keyPath:'key'});
     open.onsuccess = () => resolve(open.result);
     open.onerror = () => reject(open.error);

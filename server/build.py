@@ -14,7 +14,7 @@ types = {
 }
 images = ("guide-find.png", "guide-zero.png", "guide-next.png")
 files = [f"dist/{name}" for name in (*types, *images)] + [
-    "run.sh", "README.md", "package.json", "server/decision.mjs", "server/http.mjs", "server/local.mjs", "server/build.py",
+    "run.sh", "README.md", "package.json", "server/decision.mjs", "server/http.mjs", "server/local.mjs", "server/hosted-api.mjs", "server/build.py",
     "server/recordings.mjs", "server/local-recordings.mjs", "server/vad-assets.json",
     "server/vendor-notices/onnxruntime.txt", "server/vendor-notices/silero.txt"
 ]

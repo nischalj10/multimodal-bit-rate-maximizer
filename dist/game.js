@@ -1,6 +1,6 @@
 import { SIDE, DURATION, SETTLE_MS, DEFAULT_GROWTH, Aim, Round, cellAt, cellBounds, score, voiceRecognition } from './engine.mjs?v=13';
 import { openMicrophone, DecoderQueue } from './voice.mjs?v=13';
-import { initRecordings, newRecordingId, saveRecording } from './recording-ui.mjs?v=12';
+import { initRecordings, newRecordingId, saveRecording } from './recording-ui.mjs?v=15';
 
 const el = id => document.getElementById(id);
 const field = el('field');

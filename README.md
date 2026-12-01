@@ -10,7 +10,8 @@ The final score is `log₂(N − 1) × max(hits − errors, 0) / 60` bits/s. Poi
 
 ## Run it
 
-- `./run.sh` opens the hosted game.
-- `./run.sh --local` runs it locally with Node.js 20+ and a `GEMINI_API_KEY`.
+- **`./run.sh`** opens the frontend on localhost (Node.js 20+). The hosted service grades digits and privately saves session recordings. You need internet access and a microphone. No Gemini key is required. Press Ctrl+C to stop.
+- `./run.sh --local` uses your own `GEMINI_API_KEY` for grading and saves recordings on your machine.
+- `./run.sh --hosted` opens the website directly.
 - `./run.sh --click-only` runs the pointing-only version offline with Python 3.
 - `npm test` runs the regression tests.
