@@ -110,7 +110,8 @@ function assertWaiting(app) {
   assert.equal(app.body.dataset.phase,'setup');
   assert.equal(app.el('mic-gate').hidden,false);
   assert.equal(app.el('countdown').hidden,true);
-  assert.equal(app.el('say-cue').hidden,true);
+  assert.equal(app.el('target-desc').textContent,'');
+  assert.equal(app.el('mic-control').hidden,true);
   assert.equal(app.el('field').dataset.masked,'true');
   assert.equal(app.el('time-left').textContent,'1:00');
 }
@@ -173,7 +174,8 @@ test('voice start waits for browser permission, capture frames and a live track,
   assert.equal(app.messages.length,0);
   app.advance(1);
   assert.equal(app.body.dataset.phase,'running');
-  assert.equal(app.el('say-cue').hidden,false);
+  assert.match(app.el('target-desc').textContent,/row \d+, column \d+\. Digit \d\./);
+  assert.equal(app.el('mic-control').hidden,false);
   assert.equal(app.messages[0].type,'begin');
   app.advance(1000);
   assert.equal(app.el('time-left').textContent,'0:59');
@@ -231,7 +233,7 @@ test('practice and evaluation each require a live mic and have independent 60-se
   app.frames();
   await practice;
   app.advance(3000);
-  assert.equal(app.el('phase-text').textContent,'Practice');
+  assert.equal(app.el('metric-label').textContent,'Practice bit rate');
   app.advance(59999);
   assert.equal(app.body.dataset.phase,'running');
   app.advance(1);
@@ -242,13 +244,20 @@ test('practice and evaluation each require a live mic and have independent 60-se
   await flush();
   assert.equal(practiceTrack.readyState,'ended');
 
+  const denied = app.el('result-start').send('click');
+  app.requests.at(-1).reject(new DOMException('blocked','NotAllowedError'));
+  await denied;
+  assert.equal(app.body.dataset.phase,'finished');
+  assert.match(app.el('restart-status').textContent,/site settings/);
+
   const scored = app.el('result-start').send('click');
-  assert.equal(app.requests.length,2);
+  assert.equal(app.requests.length,3);
   const scoredTrack = await app.grant();
   app.frames();
   await scored;
+  assert.equal(app.el('restart-status').textContent,'');
   app.advance(3000);
-  assert.equal(app.el('phase-text').textContent,'Scored run');
+  assert.equal(app.el('metric-label').textContent,'Live bit rate');
   assert.equal(app.el('time-left').textContent,'1:00');
   assert.equal(app.el('correct').textContent,0);
   assert.equal(app.el('errors').textContent,0);

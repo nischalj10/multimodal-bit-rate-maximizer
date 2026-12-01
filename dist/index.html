@@ -7,8 +7,8 @@
   <meta name="description" content="Play a 60-second target selection game and measure your input bit rate on a responsive 35 by 35 grid.">
   <title>GridSpeak — Bit rate test</title>
   <link rel="icon" type="image/svg+xml" href="./mark.svg">
-  <link rel="stylesheet" href="./style.css?v=13">
-  <script type="module" src="./game.js?v=13"></script>
+  <link rel="stylesheet" href="./style.css?v=14">
+  <script type="module" src="./game.js?v=14"></script>
 </head>
 <body data-phase="setup" data-mode="voice">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -26,28 +26,14 @@
     <div class="rail">
       <header class="mast">
         <div class="mast-inner">
-          <div class="identity"><img src="./mark.svg" alt="" width="33" height="33"><span class="wordmark">GridSpeak</span></div>
-          <nav aria-label="Game information">
+          <div class="identity"><img src="./mark.svg" alt="" width="33" height="33"><h1 class="wordmark">GridSpeak</h1></div>
+          <nav aria-label="Game controls">
             <button type="button" class="nav-link" id="help-open"><svg class="icon"><use href="#i-help"/></svg><span>How to play</span></button>
+            <button type="button" class="nav-link" id="mic-control" aria-label="Stop microphone" title="Stop microphone" hidden><svg class="icon" aria-hidden="true"><use href="#i-mic"/></svg>Stop mic</button>
+            <button type="button" class="nav-link" id="focus-mode" title="Expand grid" aria-label="Expand grid" aria-pressed="false"><svg class="icon" aria-hidden="true"><use id="focus-icon" href="#i-expand"/></svg></button>
           </nav>
         </div>
       </header>
-      <section class="play-tools" aria-label="Run controls">
-        <div class="arena-head">
-          <h1 id="arena-title">Target grid</h1>
-          <span class="phase"><i aria-hidden="true"></i><span id="phase-text">Setup</span></span>
-          <span class="compact-metrics"><span id="mini-rate">0.00</span> bps <b>·</b> <span id="mini-time">1:00</span></span>
-          <button type="button" id="focus-mode" class="arena-icon" title="Expand grid" aria-label="Expand grid" aria-pressed="false"><svg class="icon"><use id="focus-icon" href="#i-expand"/></svg></button>
-        </div>
-        <div class="arena-foot" id="run-controls">
-          <div id="field-feedback" role="status"><span class="swatch" aria-hidden="true"></span><span id="feedback-text">Say the digit as you click or tap its square.</span></div>
-        </div>
-        <div class="voice-bar" id="voice-bar" hidden>
-          <span class="cue-chip" id="say-cue" hidden>Say <b id="cue-symbol"></b></span>
-          <button type="button" id="mic-control" hidden>Stop mic</button>
-          <span id="voice-status" aria-live="polite">Mic required</span>
-        </div>
-      </section>
       <aside aria-label="Run dashboard">
         <section class="panel monitor" aria-labelledby="monitor-title">
           <div class="card-heading"><h2 id="monitor-title">Run monitor</h2><span class="timer" title="Time remaining"><svg class="icon"><use href="#i-timer"/></svg><span id="time-left">1:00</span></span></div>
@@ -70,7 +56,7 @@
         <div class="configuration"><span>Grid <b>35 × 35</b></span><i></i><span>Choices <b id="choice-count">12,250</b></span></div>
       </aside>
     </div>
-    <section class="arena" aria-labelledby="arena-title" id="arena">
+    <section class="arena" aria-label="Target grid" id="arena">
       <div class="field-wrap">
         <div class="axis axis-x" aria-hidden="true"></div><div class="axis axis-y" aria-hidden="true"></div>
         <div class="field" id="field" tabindex="-1" data-masked="true" role="group" aria-label="35 by 35 target grid" aria-describedby="field-keys target-desc">
@@ -81,7 +67,6 @@
               <svg class="icon gate-icon" aria-hidden="true"><use href="#i-mic"/></svg>
               <h2 id="mic-title">Ready to play?</h2>
               <p id="mic-detail" role="status">Practice and scored runs each last 60 seconds.</p>
-              <p class="mic-notice voice-guide">Gemini grades your digit clips. The game owner stores the audio privately.</p>
               <div id="gate-actions">
                 <button type="button" class="start" id="practice-start" disabled>Start 60s practice</button>
                 <button type="button" class="secondary-start" id="start" disabled>Start scored run</button>
@@ -95,6 +80,7 @@
               <div class="final-value"><strong id="final-rate">0.00</strong><span>bits/s</span></div>
               <dl><div><dt>Choices (N)</dt><dd id="final-n">12,250</dd></div><div><dt>Correct (S<sub>c</sub>)</dt><dd id="final-correct">0</dd></div><div><dt>Errors (S<sub>i</sub>)</dt><dd id="final-errors">0</dd></div></dl>
               <p id="result-note" hidden></p>
+              <p id="restart-status" class="recording-status" role="status"></p>
               <p class="recording-status" id="voice-recognition" hidden></p>
               <p class="recording-status" id="recording-status" role="status" hidden></p>
               <button type="button" class="data-button" id="retry-clips" hidden>Retry ungraded clips</button>
@@ -107,6 +93,7 @@
       </div>
       <p class="sr" id="field-keys">Use a mouse or tap the lit square. You can also slide on touch and lift to select. With the grid focused, use arrow keys to aim and Enter to select.</p>
       <p class="sr" id="target-desc"></p>
+      <p class="sr" id="selection-feedback" role="status"></p>
     </section>
   </main>
 

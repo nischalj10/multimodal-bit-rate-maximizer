@@ -237,20 +237,18 @@ function pointerAt(event, now) {
 }
 
 function updateTargetDescription() {
-  el('target-desc').textContent = playable() ? 'Target at row ' + (Math.floor(round.target / SIDE) + 1) + ', column ' + (round.target % SIDE + 1) + (round.voice ? '. Say ' + round.symbol : '') + '.' : '';
-  el('say-cue').hidden = !round.voice || !playable();
-  el('cue-symbol').textContent = round.voice ? round.symbol : '';
+  el('target-desc').textContent = playable() ? 'Target at row ' + (Math.floor(round.target / SIDE) + 1) + ', column ' + (round.target % SIDE + 1) + (round.voice ? '. Digit ' + round.symbol : '') + '.' : '';
   el('choice-count').textContent = round.N.toLocaleString('en-US');
 }
 
-function setFeedback(text, kind = '') {
-  el('feedback-text').textContent = text;
-  el('field-feedback').dataset.kind = kind;
+function setFeedback(text) {
+  el('selection-feedback').textContent = text;
 }
 
 function setPhase(value) {
   phase = value;
   document.body.dataset.phase = phase;
+  el('restart-status').textContent = '';
   document.body.dataset.mode = options.mode;
   el('countdown').hidden = value !== 'countdown';
   el('result').hidden = !['finished','settling'].includes(value);
@@ -271,13 +269,14 @@ function updateReadout(ms) {
   const errors = isScored ? round.errors : 0;
   const {low, high, unknown} = isScored ? round.rateBounds(ms) : {low:0,high:0,unknown:0};
   const rate = score(correct, errors, ms, round.N).toFixed(2);
-  el('metric-label').textContent = unknown ? 'Confirmed bit rate' : phase === 'finished' ? 'Final bit rate' : isScored ? 'Live bit rate' : 'Bit rate';
+  const liveLabel = selectedKind === 'practice' ? 'Practice bit rate' : 'Live bit rate';
+  el('metric-label').textContent = unknown ? 'Confirmed bit rate' : phase === 'finished' ? 'Final bit rate' : isScored ? liveLabel : 'Bit rate';
   el('pending-rate').hidden = !unknown;
   if (unknown) el('pending-rate').textContent = 'Possible rate after pending digits: ' + low.toFixed(2) + '–' + high.toFixed(2) + ' bits/s';
   const left = Math.ceil((DURATION - ms) / 1000);
   const clock = Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0');
-  el('rate').textContent = el('mini-rate').textContent = rate;
-  el('time-left').textContent = el('mini-time').textContent = clock;
+  el('rate').textContent = rate;
+  el('time-left').textContent = clock;
   el('correct').textContent = correct;
   el('errors').textContent = errors;
   if (isScored) round.sampleThrough(ms);
@@ -311,7 +310,7 @@ function submit(now) {
   flash = { cell, hit };
   clearTimeout(flashTimer);
   flashTimer = setTimeout(() => { flash = null; schedulePaint(); }, 140);
-  setFeedback(hit ? 'Hit · next tile' : 'Miss · try the same tile', hit ? 'correct' : 'miss');
+  setFeedback(hit ? 'Hit · next tile' : 'Miss · try the same tile');
   updateReadout(round.elapsed(now));
   updateTargetDescription();
   updateAim(now);
@@ -325,7 +324,7 @@ function setup() {
   clearAim();
   setPhase('setup');
   updateReadout(0);
-  setFeedback(round.voice ? 'Say the digit as you click or tap its square.' : 'Select the lime tile.');
+  setFeedback('');
   schedulePaint();
 }
 
@@ -366,7 +365,7 @@ function tick() {
       el('recording-status').textContent='';
     }
     setPhase('running');
-    setFeedback(round.voice ? 'Say the digit as you click or tap its square.' : 'Select the lime tile.');
+    setFeedback('');
     logGeometry(now);
     updateAim(now);
     schedulePaint();
@@ -460,11 +459,9 @@ function finishReport() {
 }
 
 function voiceStatus() {
-  const visible = options.mode === 'voice';
-  const live = micReady(), opening = openingMic();
+  const opening = openingMic();
   const gate = phase === 'setup';
   const interrupted = phase === 'running' && Boolean(round.interruption);
-  el('phase-text').textContent = {setup:'Ready', countdown:'Get ready', running:selectedKind === 'practice' ? 'Practice' : 'Scored run', settling:'Grading', finished:'Finished'}[phase];
   el('mic-gate').hidden = !guideComplete || (!gate && !interrupted);
   el('gate-actions').hidden = el('source-link').hidden = interrupted;
   el('start').disabled = el('practice-start').disabled = el('result-start').disabled = !guideComplete || guide.open || opening;
@@ -481,15 +478,7 @@ function voiceStatus() {
   el('veil').hidden = canPlay;
   el('practice-again').disabled = el('retry-clips').disabled = opening;
   updateTargetDescription();
-  el('voice-bar').hidden = !visible;
-  if (!visible) return;
-  const control = el('mic-control');
-  control.hidden = !live || phase !== 'running';
-  const parts = [opening ? 'Waiting for microphone' : live ? 'Mic live' : micError ? 'Mic unavailable' : gate ? 'Mic required' : 'Mic off'];
-  if (round.pending) parts.push(round.pending + ' pending');
-  if (round.ungraded) parts.push(round.ungraded + ' ungraded');
-  const text = parts.join(' · ');
-  if (el('voice-status').textContent !== text) el('voice-status').textContent = text;
+  el('mic-control').hidden = phase !== 'running' || !micReady();
 }
 
 function resetDecoding() {
@@ -525,7 +514,7 @@ async function gradeClip(owner, attempt, capture) {
       lastVoiceFeedback = attempt.id;
       const heard = result ? (result.audioActive && result.hasSpokenDigit !== false ? 'heard ' + result.symbol : 'no spoken digit') : failure;
       const verdict = attempt.status === 'ungraded' ? 'ungraded' : attempt.correct ? 'hit' : 'miss';
-      setFeedback('#' + (attempt.id+1) + ' ' + verdict + ' · ' + heard,attempt.correct === true ? 'correct' : attempt.correct === false ? 'miss' : '');
+      setFeedback('#' + (attempt.id+1) + ' ' + verdict + ' · ' + heard);
     }
     if (owner.timed) updateReadout(owner.elapsed(timeNow()));
   }
@@ -564,6 +553,7 @@ async function acquireMic() {
   const request = new AbortController();
   micRequest = request;
   micError = '';
+  if (phase === 'finished') el('restart-status').textContent = 'Preparing your microphone…';
   voiceStatus();
   try {
     const device = await openMicrophone(message => {
@@ -580,7 +570,7 @@ async function acquireMic() {
     if (micRequest === request) {
       micRequest = null;
       micError = e.message || inactiveMic;
-      if (phase === 'finished') setFeedback(micError);
+      if (phase === 'finished') el('restart-status').textContent = micError;
       voiceStatus();
     }
     return false;
