@@ -13,7 +13,8 @@ function mayReview(request, env) {
   return Boolean(proof && env.GRIDPOINT_REVIEW_PROOF && proof === env.GRIDPOINT_REVIEW_PROOF);
 }
 export function recordingSummary(m) {
-  return { id: m.report.recordingId, kind: m.kind, startedAt: m.report.startedAt, clips: m.clips.length,
+  return { id: m.report.recordingId, kind: m.kind, startedAt: m.report.startedAt,
+    audioCutAlgorithm: m.report.audioCutAlgorithm ?? (m.report.audioCutDelayMs === 400 ? 'fixed400' : 'legacy'), clips: m.clips.length,
     attempts: m.report.attempts.length, pending: m.report.pending ?? 0, ungraded: m.report.ungraded ?? 0, bps: m.report.bps ?? null };
 }
 async function listRecordings(bucket, cursor) {
@@ -136,7 +137,7 @@ export async function recordingMCP(request, env) {
       audioActive:a.decoder?.audioActive ?? null,targetCell:a.targetCell,rawCell:a.rawCell,chosenCell:a.chosenCell,
       correct:a.correct,hasAudio:captured.has(a.id+1)}));
     return result([textBlock(JSON.stringify({...recordingSummary(m),Sc:m.report.Sc,Si:m.report.Si,N:m.report.N,t:m.report.t,growthFactor:m.report.growthFactor ?? m.report.settings?.growthFactor,
-      ...(m.report.voiceTiming === 'preview' ? {voiceTiming:'preview',previewStats:m.report.previewStats,voiceTakes:m.report.voiceTakes} : {audioCutDelayMs:m.report.audioCutDelayMs ?? 0}),
+      ...(m.report.voiceTiming === 'preview' ? {voiceTiming:'preview',previewStats:m.report.previewStats,voiceTakes:m.report.voiceTakes} : (m.report.audioCutAlgorithm === 'pause' ? {audioCutAlgorithm:'pause'} : {audioCutDelayMs:m.report.audioCutDelayMs ?? 0})),
       voiceRecognition:m.report.voiceRecognition,clicks}))]);
   }
   const clip = m.clips.find(c=>c.attempt===args.click);

@@ -7,8 +7,8 @@
   <meta name="description" content="Play a 60-second target selection game and measure your input bit rate on a responsive 35 by 35 grid.">
   <title>GridSpeak — Bit rate test</title>
   <link rel="icon" type="image/svg+xml" href="./mark.svg">
-  <link rel="stylesheet" href="./style.css?v=11">
-  <script type="module" src="./game.js?v=11"></script>
+  <link rel="stylesheet" href="./style.css?v=12">
+  <script type="module" src="./game.js?v=12"></script>
 </head>
 <body data-phase="setup" data-mode="voice">
   <svg class="symbols" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
@@ -53,6 +53,7 @@
           <div class="card-heading"><h2 id="monitor-title">Run monitor</h2><span class="timer" title="Time remaining"><svg class="icon"><use href="#i-timer"/></svg><span id="time-left">1:00</span></span></div>
           <h3 class="measure-label" id="metric-label">Bit rate</h3>
           <div class="rate"><strong id="rate">0.00</strong><span>bits/s</span></div>
+          <p id="pending-rate" hidden></p>
           <figure class="plot" aria-label="Bit rate over the 60-second run">
             <svg viewBox="0 0 240 49" preserveAspectRatio="none" aria-hidden="true">
               <path class="guides" d="M0 4H240M0 24H240M0 45H240"/>
@@ -65,7 +66,7 @@
             <div><dt><i class="count-dot miss"></i>Errors</dt><dd id="errors">0</dd></div>
           </dl>
         </section>
-        <details class="panel attempt-log" id="attempt-log" hidden><summary>Selection log <span id="attempt-count"></span></summary><p id="pending-rate" hidden></p><ol id="attempt-list" aria-label="Selections, newest first"></ol></details>
+        <details class="panel attempt-log" id="attempt-log" hidden><summary>Selection log <span id="attempt-count"></span></summary><ol id="attempt-list" aria-label="Selections, newest first"></ol></details>
         <div class="configuration"><span>Grid <b>35 × 35</b></span><i></i><span>Choices <b id="choice-count">12,250</b></span></div>
       </aside>
     </div>
@@ -81,11 +82,17 @@
               <h2 id="mic-title">How to play</h2>
               <ul class="steps" id="walkthrough">
                 <li>Find the lime square.</li>
-                <li class="voice-guide"><strong>Say its digit as soon as you see it.</strong> Say “zero” for 0.</li>
-                <li>Then click or tap the square. Repeat.</li>
+                <li class="voice-guide"><strong id="walk-voice">Say its digit as soon as you see it.</strong> Say “zero” for 0.</li>
+                <li id="walk-click">Then click or tap the square. Repeat.</li>
               </ul>
               <p id="mic-detail" role="status">Practice and scored runs each last 60 seconds.</p>
               <p class="mic-notice voice-guide">Gemini grades your digit clips. The game owner stores the audio privately.</p>
+              <label class="timing-picker voice-guide" id="timing-picker">Practice timing
+                <select id="practice-timing">
+                  <option value="fixed400">Fixed · 400 ms</option>
+                  <option value="pause">Pause-based</option>
+                </select>
+              </label>
               <div id="gate-actions">
                 <button type="button" class="start" id="practice-start">Start 60s practice</button>
                 <button type="button" class="secondary-start" id="start">Start scored run</button>
@@ -97,11 +104,13 @@
               <h2 id="result-title">Run complete</h2>
               <div class="final-value"><strong id="final-rate">0.00</strong><span>bits/s</span></div>
               <dl><div><dt>Choices (N)</dt><dd id="final-n">12,250</dd></div><div><dt>Correct (S<sub>c</sub>)</dt><dd id="final-correct">0</dd></div><div><dt>Errors (S<sub>i</sub>)</dt><dd id="final-errors">0</dd></div></dl>
+              <p id="result-timing" class="recording-status" hidden></p>
               <p id="result-note" hidden></p>
               <p class="recording-status" id="voice-recognition" hidden></p>
               <p class="recording-status" id="recording-status" role="status" hidden></p>
               <button type="button" class="data-button" id="retry-clips" hidden>Retry ungraded clips</button>
               <button type="button" class="data-button" id="download-last"><svg class="icon"><use href="#i-download"/></svg>Save run data</button>
+              <button type="button" class="practice-link" id="other-timing" hidden>Try the other timing</button>
               <button type="button" class="practice-link" id="practice-again">Back to start</button>
               <button type="button" class="start" id="result-start" hidden>Start scored run</button>
             </div>
@@ -117,8 +126,8 @@
     <div class="dialog-head"><h2 id="help-title">How to play</h2><button class="close" type="button" aria-label="Close help"><svg class="icon"><use href="#i-x"/></svg></button></div>
     <ul class="steps help-steps">
       <li>Find the lime square.</li>
-      <li class="voice-guide"><strong>Say the digit as soon as you see it.</strong> Say “zero” for 0.</li>
-      <li>Then click or tap that square. The next target appears immediately.</li>
+      <li class="voice-guide"><strong id="help-voice">Say the digit as soon as you see it.</strong> Say “zero” for 0.</li>
+      <li id="help-click">Then click or tap that square. The next target appears immediately.</li>
       <li class="voice-guide">Both the square and digit must match. Errors lower your score.</li>
       <li>Practice for 60 seconds, then play one 60-second scored run.</li>
     </ul>

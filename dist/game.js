@@ -1,6 +1,6 @@
-import { SIDE, DURATION, SETTLE_MS, DEFAULT_GROWTH, Aim, Round, cellAt, cellBounds, score, voiceRecognition } from './engine.mjs?v=11';
-import { openMicrophone, DecoderQueue } from './voice.mjs?v=11';
-import { initRecordings, newRecordingId, saveRecording } from './recording-ui.mjs?v=11';
+import { SIDE, DURATION, SETTLE_MS, DEFAULT_GROWTH, Aim, Round, cellAt, cellBounds, score, voiceRecognition } from './engine.mjs?v=12';
+import { openMicrophone, DecoderQueue } from './voice.mjs?v=12';
+import { initRecordings, newRecordingId, saveRecording } from './recording-ui.mjs?v=12';
 
 const el = id => document.getElementById(id);
 const field = el('field');
@@ -13,6 +13,17 @@ if (typeof location !== 'undefined' && ['127.0.0.1','localhost','[::1]'].include
     new URLSearchParams(location.search).get('mode') === 'click') {
   options.mode = 'click';
 }
+const timingName = mode => mode === 'pause' ? 'Pause-based' : 'Fixed · 400 ms';
+const timingPicker = el('practice-timing');
+timingPicker.value = typeof location !== 'undefined' && new URLSearchParams(location.search).get('practice') === 'pause' ? 'pause' : 'fixed400';
+function timingGuide(mode) {
+  const adaptive = mode === 'pause';
+  el('walk-voice').textContent = el('help-voice').textContent = adaptive ? 'Say the digit as you click its square.' : 'Say the digit as soon as you see it.';
+  el('walk-click').textContent = adaptive ? 'Move straight to the next square.' : 'Then click or tap the square. Repeat.';
+  el('help-click').textContent = adaptive ? 'Move straight to the next square. Your digit is graded after the click.' : 'Then click or tap that square. The next target appears immediately.';
+}
+timingPicker.addEventListener('change', () => timingGuide(timingPicker.value));
+timingGuide(timingPicker.value);
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
 const timeNow = () => performance.now();
 let phase = 'setup';
@@ -290,7 +301,15 @@ function submit(now) {
   if (round.voice) {
     const owner = round;
     const attempt = owner.commitVoice(cell,point,inputType,aim.locked,now);
-    const clip = attempt.clipEndMs > attempt.clipStartMs ? mic.cut(attempt.clipEndMs) : null;
+    let clip;
+    if (owner.audioCutAlgorithm === 'pause') {
+      clip = mic.cutForClick(attempt.atMs).then(cut => {
+        attempt.clipStartMs = cut.startMs; attempt.clipEndMs = cut.endMs; attempt.cutReason = cut.reason;
+        return cut.blob;
+      });
+    } else if (attempt.clipEndMs > attempt.clipStartMs) {
+      clip = mic.cut(attempt.clipEndMs);
+    }
     if (clip) audioCaptures.get(owner)?.set(attempt.id,clip);
     gradeClip(owner,attempt,clip);
     updateAttempt(attempt);
@@ -325,6 +344,8 @@ function setup() {
 async function start(kind) {
   if (!['setup','finished'].includes(phase) || openingMic()) return;
   selectedKind = kind;
+  options.audioCutAlgorithm = kind === 'practice' && timingPicker.value === 'pause' ? 'pause' : 'fixed400';
+  timingGuide(options.audioCutAlgorithm);
   if (options.mode === 'voice') {
     const originalRound = round;
     if (!micReady() && !await acquireMic()) return;
@@ -359,7 +380,7 @@ function tick() {
       el('recording-status').textContent='';
     }
     setPhase('running');
-    setFeedback(round.voice ? 'Say the digit, then click its square.' : 'Select the lime tile.');
+    setFeedback(round.voice ? (round.audioCutAlgorithm === 'pause' ? 'Say the digit as you click its square.' : 'Say the digit, then click its square.') : 'Select the lime tile.');
     logGeometry(now);
     updateAim(now);
     schedulePaint();
@@ -410,6 +431,10 @@ function showResult() {
   el('final-correct').textContent = round.correct;
   el('final-errors').textContent = round.errors;
   el('final-n').textContent = round.N.toLocaleString('en-US');
+  el('result-timing').hidden = !round.voice || round.options.sessionKind !== 'practice';
+  el('result-timing').textContent = timingName(round.audioCutAlgorithm) + ' practice';
+  el('other-timing').hidden = waiting || !round.voice || round.options.sessionKind !== 'practice';
+  el('other-timing').textContent = 'Try ' + (round.audioCutAlgorithm === 'pause' ? 'fixed 400 ms' : 'pause-based') + ' practice';
   const recognition = el('voice-recognition');
   recognition.hidden = !round.voice || waiting;
   if (!recognition.hidden) {
@@ -434,7 +459,7 @@ async function archiveRound(owner) {
   if (!captures) return;
   const blobs=new Map();
   await Promise.all(Array.from(captures,async ([id,clip])=>{
-    try { blobs.set(id,await clip); } catch { /* A capture failure has no WAV to save. */ }
+    try { const blob = await clip; if (blob) blobs.set(id,blob); } catch { /* A capture failure has no WAV to save. */ }
   }));
   const notice=text=>{ if(round===owner) {
     el('recording-status').textContent=text;
@@ -459,13 +484,16 @@ function voiceStatus() {
   const interrupted = phase === 'running' && Boolean(round.interruption);
   el('phase-text').textContent = {setup:'Ready', countdown:'Get ready', running:selectedKind === 'practice' ? 'Practice' : 'Scored run', settling:'Grading', finished:'Finished'}[phase];
   el('mic-gate').hidden = !gate && !interrupted;
+  el('timing-picker').hidden = !visible || !gate;
+  timingPicker.disabled = opening || !gate;
+  el('other-timing').disabled = opening;
   el('walkthrough').hidden = el('gate-actions').hidden = interrupted;
   el('start').disabled = el('practice-start').disabled = el('result-start').disabled = opening;
   if (gate || interrupted) {
     el('mic-gate').dataset.state = interrupted || micError ? 'blocked' : opening ? 'checking' : 'ready';
     el('mic-title').textContent = interrupted ? 'Microphone interrupted' : 'How to play';
     el('mic-detail').textContent = interrupted ? 'Your selections count. The timer stops at 60 seconds.' :
-      micError || (opening ? 'Allow microphone access to start the countdown.' : 'Practice and scored runs each last 60 seconds.');
+      micError || (opening ? (options.audioCutAlgorithm === 'pause' ? 'Preparing microphone and pause detection…' : 'Allow microphone access to start the countdown.') : 'Practice and scored runs each last 60 seconds.');
   }
   const canPlay = playable();
   field.dataset.masked = String(!canPlay);
@@ -478,6 +506,7 @@ function voiceStatus() {
   const control = el('mic-control');
   control.hidden = !live || phase !== 'running';
   const parts = [opening ? 'Waiting for microphone' : live ? 'Mic live' : micError ? 'Mic unavailable' : gate ? 'Mic required' : 'Mic off'];
+  if (phase === 'running' && selectedKind === 'practice') parts.push(timingName(round.audioCutAlgorithm));
   if (round.pending) parts.push(round.pending + ' pending');
   if (round.ungraded) parts.push(round.ungraded + ' ungraded');
   const text = parts.join(' · ');
@@ -527,7 +556,7 @@ function releaseMic(finishSubmitted = false) {
   const request = micRequest, current = mic;
   micRequest = null;
   mic = null;
-  if (current) void current.close(finishSubmitted);
+  if (current) void current.close(finishSubmitted, round.interruption?.atMs ?? DURATION);
   else request?.abort();
   voiceStatus();
 }
@@ -562,7 +591,7 @@ async function acquireMic() {
       if (micRequest !== request) return;
       if (phase === 'running' && round.expired(timeNow())) finish();
       else stopVoice(message, true);
-    }, request.signal);
+    }, request.signal, options.audioCutAlgorithm);
     if (micRequest !== request) { await device.close(); return false; }
     if (!device.isLive()) { await device.close(); throw Error(inactiveMic); }
     mic = device;
@@ -653,6 +682,11 @@ field.addEventListener('keydown', event => {
 el('practice-start').addEventListener('click', () => start('practice'));
 el('start').addEventListener('click', () => start('timed'));
 el('result-start').addEventListener('click', () => start('timed'));
+el('other-timing').addEventListener('click', () => {
+  if (phase !== 'finished' || round.options.sessionKind !== 'practice') return;
+  timingPicker.value = round.audioCutAlgorithm === 'pause' ? 'fixed400' : 'pause';
+  return start('practice');
+});
 el('practice-again').addEventListener('click', () => {
   if (round.options.sessionKind === 'practice') return start('practice');
   micError = '';

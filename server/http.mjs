@@ -13,6 +13,7 @@ export function gameServer(voiceAPI, recordingAPI, recordingMCP, assets) {
     if (path === '/api/recordings' || path.startsWith('/api/recordings/')) return recordingAPI(request,env);
     if (path.startsWith('/api/')) return voiceAPI(request,env);
     if (request.method !== 'GET' && request.method !== 'HEAD') return new Response(null,{status:405});
+    if (path.startsWith('/vad/v1/') && env.ASSETS) return env.ASSETS.fetch(request);
     const file = assets[path === '/' ? '/index.html' : path === '/gridpoint.zip' ? '/gridspeak.zip' : path];
     if (!file) return new Response('Not found',{status:404});
     const headers = { 'content-type': file.type, 'cache-control':'no-cache', 'x-content-type-options':'nosniff' };

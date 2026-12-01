@@ -79,7 +79,8 @@ export class Round {
     this.startedAt = new Date().toISOString();
     this.options = { ...options };
     this.voice = options.mode === 'voice';
-    this.audioCutDelayMs = this.voice ? VOICE_CUT_DELAY_MS : 0;
+    this.audioCutAlgorithm = options.audioCutAlgorithm === 'pause' ? 'pause' : 'fixed400';
+    this.audioCutDelayMs = this.voice && this.audioCutAlgorithm === 'fixed400' ? VOICE_CUT_DELAY_MS : null;
     this.N = this.voice ? TARGETS * SYMBOLS.length : TARGETS;
     this.pending = 0;
     this.ungraded = 0;
@@ -118,17 +119,18 @@ export class Round {
   commitVoice(cell, point, input, locked, now) {
     if (!this.voice || this.expired(now)) return null;
     const atMs = Math.max(0, now - this.start);
-    const shiftedEnd = atMs + this.audioCutDelayMs;
+    const fixed = this.audioCutAlgorithm === 'fixed400';
+    const shiftedEnd = fixed ? atMs + this.audioCutDelayMs : null;
     const attempt = {
-      id: this.attempts.length, atMs, clipStartMs: this.attempts.at(-1)?.clipEndMs ?? 0,
-      clipEndMs: this.timed ? Math.min(shiftedEnd, DURATION) : shiftedEnd,
+      id: this.attempts.length, atMs, clipStartMs: fixed ? (this.attempts.at(-1)?.clipEndMs ?? 0) : null,
+      clipEndMs: fixed && this.timed ? Math.min(shiftedEnd, DURATION) : shiftedEnd,
       drawIndex: this.attempts.length, targetCell: this.target, targetSymbol: this.symbol,
       chosenCell: cell, rawCell: cellAt(point), x: point?.x ?? null, y: point?.y ?? null,
       input, expanded: locked, status: 'pending', correct: null
     };
     this.attempts.push(attempt);
     this.pending++;
-    if (cell !== this.target || attempt.clipStartMs === attempt.clipEndMs) {
+    if (cell !== this.target || (fixed && attempt.clipStartMs === attempt.clipEndMs)) {
       attempt.correct = false;
       this.errors++;
     }
@@ -145,7 +147,7 @@ export class Round {
       attempt.decoder = decoded;
       attempt.correct = attempt.chosenCell === attempt.targetCell && attempt.clipEndMs > attempt.clipStartMs &&
         decoded.audioActive && decoded.hasSpokenDigit === true && decoded.symbol === attempt.targetSymbol;
-    } else if (attempt.clipEndMs === attempt.clipStartMs) {
+    } else if (attempt.clipEndMs !== null && attempt.clipEndMs === attempt.clipStartMs) {
       attempt.status = 'empty-interval';
       attempt.correct = false;
     } else if (attempt.chosenCell !== attempt.targetCell) {
@@ -202,7 +204,8 @@ export class Round {
       ungraded: this.ungraded, pending: this.pending,
       settings: { ...this.options, expansion: this.options.growthFactor > 1 },
       settleMs: SETTLE_MS, growthFactor: this.options.growthFactor,
-      ...(this.voice ? { decoder: 'gemini-decision-1', symbols: SYMBOLS, audioCutDelayMs: this.audioCutDelayMs,
+      ...(this.voice ? { decoder: 'gemini-decision-1', symbols: SYMBOLS, audioCutAlgorithm:this.audioCutAlgorithm,
+        ...(this.audioCutDelayMs === null ? {} : {audioCutDelayMs:this.audioCutDelayMs}),
         voiceRecognition: voiceRecognition(this.attempts), audioGate: { frameMs:10, minConsecutiveFrames:3, minRmsPcm16:24 } } : {}),
       ringDiameterInCells: 0.5, draws: this.draws, attempts: this.attempts,
       movement: this.movement, geometry: this.resizes, bpsAtWholeSeconds: this.samples

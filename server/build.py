@@ -8,12 +8,14 @@ dist = root / "dist"
 types = {
     "index.html": "text/html; charset=utf-8", "style.css": "text/css; charset=utf-8",
     "game.js": "text/javascript", "engine.mjs": "text/javascript", "voice.mjs": "text/javascript",
+    **{name: "text/javascript" for name in ("pcm.mjs", "pause-client.mjs", "pause-cuts.mjs", "pause-worker.mjs")},
     "audio-worklet.js": "text/javascript", "mark.svg": "image/svg+xml",
     "recording-file.mjs": "text/javascript", "recording-ui.mjs": "text/javascript",
 }
 files = [f"dist/{name}" for name in types] + [
     "run.sh", "README.md", "package.json", "server/decision.mjs", "server/http.mjs", "server/local.mjs", "server/build.py",
-    "server/recordings.mjs", "server/local-recordings.mjs"
+    "server/recordings.mjs", "server/local-recordings.mjs", "server/vad-assets.json",
+    "server/vendor-notices/onnxruntime.txt", "server/vendor-notices/silero.txt"
 ]
 files.extend(str(path.relative_to(root)) for path in sorted((root / "tests").glob("*.test.mjs")))
 with ZipFile(dist / "gridspeak.zip", "w") as bundle:

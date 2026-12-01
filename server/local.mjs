@@ -1,5 +1,6 @@
 import { createServer } from 'node:http';
 import { readFile } from 'node:fs/promises';
+import { createHash } from 'node:crypto';
 import { MAX_WAV_BYTES, voiceAPI } from './decision.mjs';
 import { MAX_RECORDING_BYTES } from '../dist/recording-file.mjs';
 import { recordingAPI, recordingMCP } from './recordings.mjs';
@@ -7,8 +8,21 @@ import { localRecordings } from './local-recordings.mjs';
 import { resolve } from 'node:path';
 const localEnv = { ...process.env, LOCAL_RECORDING_ACCESS: true, BUCKET: localRecordings(resolve('.gridpoint-recordings')) };
 
-const types = { html:'text/html', css:'text/css', js:'text/javascript', mjs:'text/javascript', svg:'image/svg+xml', zip:'application/zip' };
-const files = new Set(['index.html','style.css','game.js','engine.mjs','voice.mjs','recording-file.mjs','recording-ui.mjs','audio-worklet.js','mark.svg','gridspeak.zip']);
+const vendor = JSON.parse(await readFile(new URL('./vad-assets.json',import.meta.url),'utf8'));
+const vendorCache = new Map();
+async function getVendor(name) {
+  let bytes;
+  try { bytes = await readFile(new URL('../dist/vad/v1/'+name,import.meta.url)); }
+  catch {
+    const response = await fetch(vendor[name].url,{signal:AbortSignal.timeout(45000)});
+    if (!response.ok) throw Error('Unable to load the pause detector.');
+    bytes = Buffer.from(await response.arrayBuffer());
+  }
+  if (createHash('sha256').update(bytes).digest('hex') !== vendor[name].sha256) throw Error('Invalid pause detector file.');
+  return bytes;
+}
+const types = { wasm:'application/wasm', onnx:'application/octet-stream', html:'text/html', css:'text/css', js:'text/javascript', mjs:'text/javascript', svg:'image/svg+xml', zip:'application/zip' };
+const files = new Set(['index.html','style.css','game.js','engine.mjs','voice.mjs','recording-file.mjs','recording-ui.mjs','audio-worklet.js','pcm.mjs','pause-cuts.mjs','pause-client.mjs','pause-worker.mjs','mark.svg','gridspeak.zip']);
 const server = createServer(async (req,res) => {
   try {
     const url = new URL(req.url,'http://' + req.headers.host);
@@ -25,6 +39,13 @@ const server = createServer(async (req,res) => {
       return;
     }
     const name = url.pathname === '/' ? 'index.html' : url.pathname === '/gridpoint.zip' ? 'gridspeak.zip' : url.pathname.slice(1);
+    if (name.startsWith('vad/v1/') && Object.hasOwn(vendor,name.slice(7))) {
+      const key = name.slice(7);
+      if (!vendorCache.has(key)) vendorCache.set(key,getVendor(key).catch(e=>{vendorCache.delete(key);throw e;}));
+      const bytes = await vendorCache.get(key);
+      res.writeHead(200,{'content-type':types[key.split('.').at(-1)], 'cache-control':'public, max-age=31536000, immutable'});
+      res.end(bytes); return;
+    }
     if (!files.has(name)) { res.writeHead(404).end(); return; }
     const bytes = await readFile(new URL('../dist/' + name,import.meta.url));
     res.writeHead(200,{'content-type':types[name.split('.').at(-1)],'cache-control':'no-cache'}); res.end(bytes);

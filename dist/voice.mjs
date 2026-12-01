@@ -1,34 +1,33 @@
+import { openPauseCutter } from './pause-client.mjs';
+import { pcm16k } from './pcm.mjs';
+
 export function toWave(pcm, fromRate) {
   const rate = 16000;
-  const length = Math.max(1, Math.round(pcm.length * rate / fromRate));
+  const samples = pcm16k(pcm, fromRate);
+  const length = Math.max(1, samples.length);
   const bytes = new ArrayBuffer(44 + length * 2), view = new DataView(bytes);
   const tag = (at, s) => Array.from(s).forEach((c,i) => view.setUint8(at+i,c.charCodeAt(0)));
   tag(0,'RIFF'); view.setUint32(4,bytes.byteLength-8,true); tag(8,'WAVE'); tag(12,'fmt ');
   view.setUint32(16,16,true); view.setUint16(20,1,true); view.setUint16(22,1,true);
   view.setUint32(24,rate,true); view.setUint32(28,rate*2,true); view.setUint16(32,2,true);
   view.setUint16(34,16,true); tag(36,'data'); view.setUint32(40,length*2,true);
-  for (let i=0;i<length;i++) {
-    const begin = Math.floor(i * fromRate / rate);
-    const end = Math.min(pcm.length,Math.max(begin+1,Math.floor((i+1)*fromRate/rate)));
-    let sum = 0;
-    for (let j=begin;j<end;j++) sum += pcm[j];
-    view.setInt16(44+i*2,end>begin ? Math.round(sum/(end-begin)) : 0,true);
-  }
+  for (let i=0;i<samples.length;i++) view.setInt16(44+i*2,samples[i],true);
   return new Blob([bytes], { type: 'audio/wav' });
 }
 
-export async function openMicrophone(onLost, signal) {
+export async function openMicrophone(onLost, signal, algorithm = 'fixed400') {
   const Context = window.AudioContext || window.webkitAudioContext;
   if (!Context || !navigator.mediaDevices?.getUserMedia) throw Error('Open the HTTPS game in a browser with microphone access.');
   const ctx = new Context({ latencyHint:'interactive' });
   let stream, track, node, startFrame, stopped = false, nextId = 0;
   let receivedFrames = false, rejectOpening, readyTimer;
   const pending = new Map();
-  const isLive = () => Boolean(!stopped && receivedFrames && track?.readyState === 'live' &&
+  let cutter, sessionDuration;
+  const isLive = () => Boolean(!stopped && (!cutter || cutter.isOpen()) && receivedFrames && track?.readyState === 'live' &&
     track.enabled && !track.muted && ctx.state === 'running');
   const cancelled = () => Error('Microphone setup was cancelled.');
   const cancel = () => { rejectOpening?.(cancelled()); void close(); };
-  const close = async (finishSubmitted = false) => {
+  const close = async (finishSubmitted = false, stopMs = sessionDuration) => {
     if (stopped) return;
     stopped = true;
     signal?.removeEventListener('abort',cancel);
@@ -40,7 +39,7 @@ export async function openMicrophone(onLost, signal) {
       track.onended = track.onmute = track.onunmute = null;
       if (!finishSubmitted) track.stop();
     }
-    if (node && pending.size) {
+    if (node && (pending.size || (cutter && startFrame !== undefined && finishSubmitted))) {
       // A normal finish can arrive one render block before the final cut.
       // The worklet's session frame limit still applies while it drains.
       await new Promise(resolve => {
@@ -50,9 +49,15 @@ export async function openMicrophone(onLost, signal) {
           resolve();
         };
         const onMessage = e => { if (e.data.type === 'stopped') done(); };
-        const timer = setTimeout(done, 750);
+        const timer = setTimeout(() => {
+          cutter?.close(Error('The last microphone frames did not arrive.'));
+          done();
+        }, 750);
         node.port.addEventListener('message',onMessage);
-        node.port.postMessage({type:finishSubmitted ? 'finish' : 'stop'});
+        const until = startFrame + Math.round(stopMs * ctx.sampleRate / 1000);
+        // On device loss, drain the frames already captured. A normal round waits for the deadline.
+        const interrupted = cutter && (ctx.state !== 'running' || stopMs < sessionDuration || track?.readyState !== 'live' || track?.muted);
+        node.port.postMessage({type:finishSubmitted && !interrupted ? 'finish' : 'stop', until});
       });
     }
     if (finishSubmitted) for (const track of tracks) track.stop();
@@ -60,6 +65,8 @@ export async function openMicrophone(onLost, signal) {
     pending.clear();
     if (node) { node.port.close(); node.disconnect(); }
     if (ctx.state !== 'closed') await ctx.close().catch(()=>{});
+    if (cutter && finishSubmitted && startFrame !== undefined) await cutter.finish();
+    else cutter?.close();
   };
   try {
     if (signal?.aborted) throw cancelled();
@@ -77,7 +84,12 @@ export async function openMicrophone(onLost, signal) {
     if (!(await config)?.configured) throw Error('The voice decoder is unavailable. Retry or choose Click only.');
     if (stopped) throw cancelled();
     if (ctx.state !== 'running') void ctx.resume().catch(() => {});
-    await ctx.audioWorklet.addModule('./audio-worklet.js?v=5');
+    if (algorithm === 'pause') {
+      cutter = openPauseCutter(message => { if (startFrame !== undefined && !stopped) onLost(message); });
+      await cutter.ready;
+      if (stopped) throw cancelled();
+    }
+    await ctx.audioWorklet.addModule('./audio-worklet.js?v=6');
     if (stopped) throw cancelled();
     node = new AudioWorkletNode(ctx,'gridpoint-recorder',{channelCount:1,channelCountMode:'explicit',numberOfInputs:1,numberOfOutputs:1,outputChannelCount:[1]});
     const ready = new Promise((resolve,reject) => {
@@ -89,6 +101,8 @@ export async function openMicrophone(onLost, signal) {
       node.onprocessorerror = () => reject(Error('Audio capture failed. Retry the microphone.'));
       node.port.onmessage = ({data}) => {
         if (data.type === 'ready') { receivedFrames = true; check(); return; }
+        if (data.type === 'pcm') { cutter?.write(data.buffer); return; }
+        if (data.type === 'stream-error') { cutter?.close(Error('Microphone samples were interrupted.')); if (!stopped) onLost('Audio capture was interrupted.'); return; }
         const req = pending.get(data.id);
         if (!req) return;
         pending.delete(data.id);
@@ -111,9 +125,16 @@ export async function openMicrophone(onLost, signal) {
     return {
       isLive,
       begin(durationMs) {
+        sessionDuration = durationMs;
         startFrame = frame();
+        cutter?.begin(durationMs,ctx.sampleRate);
         const limit = durationMs === undefined ? Infinity : startFrame + Math.round(durationMs * ctx.sampleRate / 1000);
-        node.port.postMessage({type:'begin',frame:startFrame,limit});
+        node.port.postMessage({type:'begin',frame:startFrame,limit,streaming:Boolean(cutter)});
+      },
+      async cutForClick(atMs) {
+        const data = await cutter.click(atMs);
+        return {startMs:data.startFrame / 16, endMs:data.endFrame / 16, reason:data.reason,
+          blob:data.endFrame > data.startFrame ? toWave(new Int16Array(data.buffer),16000) : null};
       },
       cut(endMs) {
         if (stopped) return Promise.reject(Error('Microphone is off.'));
