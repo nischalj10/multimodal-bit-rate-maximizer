@@ -4,6 +4,20 @@ The purpose of the game is to maximize the bit rate achievable by a human player
 
 Its called GridSpeak. To play the game - a player must click on a highlighted square on a 35*35 grid alongside speaking out loud a number between 0-9 visible on the highlighted square. This way - the game is able to ellicit two input modalities from the player without added extra effort per trial.
 
+# Playing the game
+
+Play the game online @ [GridSpeak](https://science.nisch.al). 
+
+1. Find the lime square
+2. Speak the number as you click. See 0? Say “zero” out loud as you click or tap that square.
+3. You can play a 60 second practice or final round.
+
+
+# Running locally
+`./run.sh` opens the frontend on localhost. Connects to the hosted backend with GEMINI API KEY.
+
+`./run.sh --local` uses your own GEMINI_API_KEY
+
 
 # Motivations & Development Process
 
@@ -33,17 +47,3 @@ Your hand picks one of 1,225 squares on a 35 × 35 grid. While you aim, your voi
 A next step of the project is to post-train an open-source audio decision model with character-level data and appropriate confidence thresholds on character-level audio data (kind of like alphabet MNIST dataset) in order to improve that and increase the n even more. By doing this we could increase the bit rate by from 10.26 for 35*35 choices to 13.58 for 35*35*10 without hardly adding any more cognitive effort on a large share of human population. 
 
 The final score is `log₂(N − 1) × max(hits − errors, 0) / 60` bits/s. Pointing alone earns **10.26 bits per net hit**. With speech, that rises to **13.58**. In one minute, **46 net hits** using both inputs beat **60 net hits** with pointing alone
-
-
-# Playing the game
-
-Play the game online @ [GridSpeak](https://science.nisch.al). 
-
-1. Find the lime square
-2. Speak the number as you click. See 0? Say “zero” out loud as you click or tap that square.
-3. You can play a 60 second practice or final round.
-
-
-# Running locally
-./run.sh opens the frontend on localhost. Connects to the hosted backend with GEMINI API KEY.
-./run.sh --local uses your own GEMINI_API_KEY
